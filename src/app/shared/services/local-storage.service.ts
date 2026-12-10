@@ -76,25 +76,30 @@ export class LocalStorageService {
 
   guardarCliente(cliente: any): any {
     const clientes = this.getClientes();
-    
+
     // Verificar si ya existe el DNI
     const existeDNI = clientes.find(c => c.nro_documento === cliente.nro_documento);
     if (existeDNI) {
       throw new Error('Ya existe un cliente con ese DNI');
     }
-    
+
+    // Generar código secuencial (C001, C002, etc.)
+    const siguienteNumero = clientes.length + 1;
+    const codigo = 'C' + String(siguienteNumero).padStart(3, '0');
+
     // Generar ID
     const nuevoCliente = {
       id_cliente: this.generarId('cliente'),
+      codigo: codigo,
       ...cliente,
       estado: cliente.estado || 'Activo',
       fecha_creacion: new Date().toISOString()
     };
-    
+
     clientes.push(nuevoCliente);
     this.setItem(this.KEYS.CLIENTES, clientes);
-    
-    console.log('✅ Cliente guardado en localStorage:', nuevoCliente.nombres_apellidos);
+
+    console.log('✅ Cliente guardado en localStorage:', nuevoCliente.nombres_apellidos, 'Código:', codigo);
     return nuevoCliente;
   }
 
@@ -210,27 +215,33 @@ export class LocalStorageService {
   guardarReserva(reserva: any): any {
     const reservas = this.getReservas();
     const habitaciones = this.getHabitaciones();
-    
+
+    console.log('📝 Guardando reserva:', reserva);
+    console.log('🏨 Habitaciones disponibles:', habitaciones);
+
     // Verificar que la habitación esté disponible
     const habitacion = habitaciones.find(h => h.id_habitacion === reserva.id_habitacion);
-    if (!habitacion || habitacion.estado !== 'Disponible') {
+    if (!habitacion || habitacion.estado.toLowerCase() !== 'disponible') {
       throw new Error('Habitación no disponible');
     }
-    
+
     const nuevaReserva = {
       id_reserva: this.generarId('reserva'),
       ...reserva,
       estado: reserva.estado || 'Pendiente',
       fecha_creacion: new Date().toISOString()
     };
-    
+
     reservas.push(nuevaReserva);
     this.setItem(this.KEYS.RESERVAS, reservas);
-    
-    // Actualizar estado de la habitación
-    this.actualizarEstadoHabitacion(reserva.id_habitacion, 'Ocupado');
-    
-    console.log('✅ Reserva guardada en localStorage:', nuevaReserva.id_reserva);
+
+    // Actualizar estado de la habitación según el estado  la reserva
+    const estadoHabitacion = reserva.estado === 'Pagado' ? 'ocupada' : 'reservada';
+    this.actualizarEstadoHabitacion(reserva.id_habitacion, estadoHabitacion);
+
+    console.log('✅ Reserva guardada en localStorage:', nuevaReserva);
+    console.log('✅ ID habitación en reserva:', nuevaReserva.id_habitacion);
+    console.log('✅ Estado reserva:', nuevaReserva.estado);
     return nuevaReserva;
   }
 
@@ -264,6 +275,7 @@ export class LocalStorageService {
     return [
       {
         id_cliente: 1,
+        codigo: 'C001',
         tipo_documento: 'DNI',
         nro_documento: '12345678',
         nombres_apellidos: 'Laly Melissa Ocas Vasquez',
@@ -278,6 +290,7 @@ export class LocalStorageService {
       },
       {
         id_cliente: 2,
+        codigo: 'C002',
         tipo_documento: 'DNI',
         nro_documento: '87654321',
         nombres_apellidos: 'Ruth Vasquez',

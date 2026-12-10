@@ -14,17 +14,52 @@
       <form [formGroup]="usuarioForm" (ngSubmit)="onSubmit()">
         <div class="form-row">
           <div class="form-group">
-            <label for="name">Nombre Completo</label>
+            <label for="dni">DNI</label>
+            <input 
+              type="text" 
+              id="dni" 
+              formControlName="dni"
+              placeholder="DNI del usuario"
+              maxlength="8"
+            >
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="name">Nombre de Usuario</label>
             <input 
               type="text" 
               id="name" 
               formControlName="name"
-              placeholder="Ingrese nombre completo"
+              placeholder="Ej: Laly Ocas"
               [class.is-invalid]="submitted && f['name'].errors"
             >
             <div class="invalid-feedback" *ngIf="submitted && f['name'].errors && f['name'].errors['required']">
-              El nombre es requerido
+              El nombre de usuario es requerido
             </div>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="nombres">Nombres</label>
+            <input 
+              type="text" 
+              id="nombres" 
+              formControlName="nombres"
+              placeholder="Nombres personales"
+            >
+          </div>
+
+          <div class="form-group">
+            <label for="apellidos">Apellidos</label>
+            <input 
+              type="text" 
+              id="apellidos" 
+              formControlName="apellidos"
+              placeholder="Apellidos personales"
+            >
           </div>
         </div>
 
@@ -49,6 +84,22 @@
 
         <div class="form-row">
           <div class="form-group">
+            <label for="password">Contraseña (Dejar vacío para mantener actual)</label>
+            <input 
+              type="password" 
+              id="password" 
+              formControlName="password"
+              placeholder="Nueva contraseña (opcional)"
+              [class.is-invalid]="submitted && f['password'].errors"
+            >
+            <div class="invalid-feedback" *ngIf="submitted && f['password'].errors && f['password'].errors['minlength']">
+              La contraseña debe tener mínimo 6 caracteres
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
             <label for="role">Rol</label>
             <select 
               id="role" 
@@ -58,7 +109,6 @@
               <option value="">Seleccionar rol</option>
               <option value="Administrador">Administrador</option>
               <option value="Recepcionista">Recepcionista</option>
-              <option value="Empleado">Empleado</option>
             </select>
             <div class="invalid-feedback" *ngIf="submitted && f['role'].errors && f['role'].errors['required']">
               El rol es requerido

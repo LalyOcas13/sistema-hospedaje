@@ -10,6 +10,8 @@ export interface Habitacion {
   descripcion: string;
   precio: number;
   estado: 'Disponible' | 'Ocupado' | 'Mantenimiento';
+  capacidad?: number;
+  piso?: number;
 }
 
 export interface CrearHabitacionRequest {
@@ -18,6 +20,7 @@ export interface CrearHabitacionRequest {
   descripcion: string;
   precio: number;
   estado?: 'Disponible' | 'Ocupado' | 'Mantenimiento';
+  piso?: number;
 }
 
 @Injectable({
@@ -75,7 +78,7 @@ export class HabitacionesService {
     return of(habitaciones).pipe(delay(200));
   }
 
-  actualizarEstado(id: number, estado: 'Disponible' | 'Ocupado' | 'Mantenimiento'): Observable<Habitacion> {
+  actualizarEstado(id: number, estado: 'Disponible' | 'Ocupado' | 'Mantenimiento' | 'Reservada'): Observable<Habitacion> {
     try {
       const habitacionActualizada = this.localStorageService.actualizarEstadoHabitacion(id, estado);
       return of(habitacionActualizada).pipe(delay(300));

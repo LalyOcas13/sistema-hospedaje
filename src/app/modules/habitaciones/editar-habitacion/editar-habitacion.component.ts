@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { Router, ActivatedRoute } from '@angular/router';
 import { MensajeFlotanteService } from '../../../shared/mensaje-flotante/mensaje-flotante.service';
+import { HabitacionesService } from '../services/habitaciones.service';
 
 export interface Habitacion {
   id: number;
@@ -30,7 +31,8 @@ export class EditarHabitacionComponent implements OnInit {
     private fb: FormBuilder,
     private router: Router,
     private route: ActivatedRoute,
-    private mensajeFlotanteService: MensajeFlotanteService
+    private mensajeFlotanteService: MensajeFlotanteService,
+    private habitacionesService: HabitacionesService
   ) {
     this.habitacionForm = this.fb.group({
       numero: ['', [Validators.required, Validators.pattern(/^[0-9]+$/)]],
@@ -55,54 +57,33 @@ export class EditarHabitacionComponent implements OnInit {
   }
 
   cargarHabitacion(): void {
-    try {
-      // Cargar datos reales desde localStorage (donde se guardan las habitaciones)
-      const habitacionesGuardadas = localStorage.getItem('habitaciones');
-      let habitaciones: any[] = [];
-      
-      if (habitacionesGuardadas) {
-        habitaciones = JSON.parse(habitacionesGuardadas);
-      } else {
-        // Si no hay datos en localStorage, usar datos por defecto
-        habitaciones = [
-          { id_habitacion: 101, numero: '101', tipo_habitacion: 'Individual', precio: 50, estado: 'disponible', capacidad: 1, piso: 1, descripcion: 'Habitación individual con vista al jardín' },
-          { id_habitacion: 102, numero: '102', tipo_habitacion: 'Doble', precio: 80, estado: 'disponible', capacidad: 2, piso: 1, descripcion: 'Habitación doble con balcón' },
-          { id_habitacion: 201, numero: '201', tipo_habitacion: 'Doble', precio: 90, estado: 'disponible', capacidad: 2, piso: 2, descripcion: 'Habitación doble en segundo piso' },
-          { id_habitacion: 202, numero: '202', tipo_habitacion: 'Individual', precio: 55, estado: 'disponible', capacidad: 1, piso: 2, descripcion: 'Habitación individual tranquila' },
-          { id_habitacion: 301, numero: '301', tipo_habitacion: 'Matrimonial', precio: 150, estado: 'reservada', capacidad: 2, piso: 3, descripcion: 'Suite presidencial con jacuzzi' }
-        ];
-      }
-
-      const habitacion = habitaciones.find(h => h.id_habitacion === this.habitacionId);
-      if (habitacion) {
+    this.habitacionesService.getHabitacionPorId(this.habitacionId!).subscribe({
+      next: (habitacion) => {
         // Convertir al formato del formulario
+        const estadoFormateado = habitacion.estado.toLowerCase() as 'disponible' | 'ocupada' | 'reservada' | 'mantenimiento';
+
         const habitacionFormateada = {
           id: habitacion.id_habitacion,
           numero: habitacion.numero,
           tipo: habitacion.tipo_habitacion,
           precio: habitacion.precio,
-          estado: habitacion.estado,
-          capacidad: habitacion.capacidad,
-          piso: habitacion.piso,
+          estado: estadoFormateado,
+          capacidad: habitacion.capacidad || 2,
+          piso: habitacion.piso || 1,
           descripcion: habitacion.descripcion
         };
-        
+
         this.habitacionActual = habitacionFormateada;
         this.habitacionForm.patchValue(habitacionFormateada);
-      } else {
+      },
+      error: (error) => {
         this.mensajeFlotanteService.mostrarError(
           'Habitación no encontrada en el sistema',
           'Error de Búsqueda'
         );
         this.router.navigate(['/habitaciones']);
       }
-    } catch (error) {
-      this.mensajeFlotanteService.mostrarError(
-        'Error al cargar los datos de la habitación',
-        'Error de Carga'
-      );
-      this.router.navigate(['/habitaciones']);
-    }
+    });
   }
 
   actualizarHabitacion(): void {
@@ -113,62 +94,35 @@ export class EditarHabitacionComponent implements OnInit {
 
     this.cargando = true;
 
-    // Simular actualización
-    setTimeout(() => {
-      const habitacionActualizada: Habitacion = {
-        id: this.habitacionId!,
-        ...this.habitacionForm.value,
-        piso: Number(this.habitacionForm.value.piso)
-      };
+    // Mapear el tipo del formulario al tipo del servicio
+    const tipoHabitacion: 'Individual' | 'Doble' = this.habitacionForm.value.tipo === 'Individual' ? 'Individual' : 'Doble';
 
-      
-      // Guardar en localStorage
-      try {
-        // Obtener habitaciones actuales
-        const habitacionesGuardadas = localStorage.getItem('habitaciones');
-        let habitaciones: any[] = [];
-        
-        if (habitacionesGuardadas) {
-          habitaciones = JSON.parse(habitacionesGuardadas);
-        } else {
-          // Si no hay datos, usar los datos por defecto
-          habitaciones = [
-            { id_habitacion: 101, numero: '101', tipo_habitacion: 'Individual', precio: 50, estado: 'disponible', capacidad: 1, piso: 1, descripcion: 'Habitación individual con vista al jardín' },
-            { id_habitacion: 102, numero: '102', tipo_habitacion: 'Doble', precio: 80, estado: 'disponible', capacidad: 2, piso: 1, descripcion: 'Habitación doble con balcón' },
-            { id_habitacion: 201, numero: '201', tipo_habitacion: 'Doble', precio: 90, estado: 'disponible', capacidad: 2, piso: 2, descripcion: 'Habitación doble en segundo piso' },
-            { id_habitacion: 202, numero: '202', tipo_habitacion: 'Individual', precio: 55, estado: 'disponible', capacidad: 1, piso: 2, descripcion: 'Habitación individual tranquila' },
-            { id_habitacion: 301, numero: '301', tipo_habitacion: 'Matrimonial', precio: 150, estado: 'reservada', capacidad: 2, piso: 3, descripcion: 'Suite presidencial con jacuzzi' }
-          ];
-        }
+    const datosActualizados = {
+      tipo_habitacion: tipoHabitacion,
+      precio: this.habitacionForm.value.precio,
+      estado: this.habitacionForm.value.estado.charAt(0).toUpperCase() + this.habitacionForm.value.estado.slice(1),
+      capacidad: this.habitacionForm.value.capacidad,
+      piso: Number(this.habitacionForm.value.piso),
+      descripcion: this.habitacionForm.value.descripcion
+    };
 
-        // Encontrar y actualizar la habitación
-        const index = habitaciones.findIndex(h => h.id_habitacion === this.habitacionId);
-        if (index !== -1) {
-          // Convertir al formato que se guarda en localStorage
-          habitaciones[index] = {
-            id_habitacion: habitacionActualizada.id,
-            numero: habitacionActualizada.numero,
-            tipo_habitacion: habitacionActualizada.tipo,
-            precio: habitacionActualizada.precio,
-            estado: habitacionActualizada.estado,
-            capacidad: habitacionActualizada.capacidad,
-            piso: habitacionActualizada.piso,
-            descripcion: habitacionActualizada.descripcion
-          };
-          
-          // Guardar en localStorage
-          localStorage.setItem('habitaciones', JSON.stringify(habitaciones));
-          }
-      } catch (error) {
+    this.habitacionesService.actualizarHabitacion(this.habitacionId!, datosActualizados).subscribe({
+      next: (habitacionActualizada) => {
+        this.mensajeFlotanteService.mostrarInfo(
+          '¡Habitación actualizada exitosamente!',
+          'Actualización Completada'
+        );
+        this.cargando = false;
+        this.router.navigate(['/habitaciones']);
+      },
+      error: (error) => {
+        this.mensajeFlotanteService.mostrarError(
+          error.message || 'Error al actualizar la habitación',
+          'Error'
+        );
+        this.cargando = false;
       }
-      
-      this.mensajeFlotanteService.mostrarInfo(
-        '¡Habitación actualizada exitosamente!',
-        'Actualización Completada'
-      );
-      this.cargando = false;
-      this.router.navigate(['/habitaciones']);
-    }, 1500);
+    });
   }
 
   volver(): void {

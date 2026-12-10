@@ -113,9 +113,15 @@ export class ComprobanteComponent implements OnInit {
       // Convertir datos de reserva al formato de cliente de boleta
       if (this.datosReserva) {
         const tipoDoc = this.tipoComprobanteActual === 'factura' ? 'RUC' : 'DNI';
-        const numeroDoc = this.tipoComprobanteActual === 'factura' 
+        const numeroDoc = this.tipoComprobanteActual === 'factura'
           ? (this.datosReserva.rucIngresado || this.datosReserva.cliente.nro_documento)
           : this.datosReserva.cliente.nro_documento;
+
+        // Calcular fecha de salida (fecha ingreso + 1 día)
+        const fechaIngreso = new Date(this.datosReserva.fecha);
+        const fechaSalida = new Date(fechaIngreso);
+        fechaSalida.setDate(fechaSalida.getDate() + 1);
+
         this.clienteBoleta = {
           tipoDocumento: tipoDoc,
           numeroDocumento: numeroDoc,
@@ -126,62 +132,146 @@ export class ComprobanteComponent implements OnInit {
           tipoHabitacion: this.datosReserva.habitacion.tipo,
           numeroHabitacion: this.datosReserva.habitacion.numero,
           fechaIngreso: this.datosReserva.fecha,
-          fechaSalida: this.datosReserva.fecha,
+          fechaSalida: fechaSalida.toISOString().split('T')[0],
           estado: this.datosReserva.reserva.estado
         };
 
-        // Agregar automáticamente el servicio de habitación a los items
-        const precioHabitacion = this.datosReserva.habitacion.precio;
-        const tiempoEnHoras = Number(this.datosReserva.tiempo) / 60; // Convertir minutos a horas
-        const subtotal = precioHabitacion * tiempoEnHoras; // Precio por hora * tiempo en horas
+        // Incluir siempre el servicio de hospedaje en el comprobante
+        // (sea la reserva Pendiente o Pagado, la boleta refleja lo cobrado)
+        const descuentoReserva = Number(this.datosReserva.descuento) || 0;
         this.itemsBoleta = [{
           id: Date.now(),
           idBoleta: Date.now(),
-          nombre: 'Servicio de hotel - Habitación',
-          detalle: `${this.datosReserva.habitacion.tipo} - ${this.datosReserva.habitacion.numero}`,
-          precio: precioHabitacion,
+          nombre: 'Servicio de Hospedaje',
+          detalle: `Habitación ${this.datosReserva.habitacion.tipo} - ${this.datosReserva.habitacion.numero}`,
+          precio: this.datosReserva.total + descuentoReserva,
           cantidad: 1,
           stock: 1,
+          descuento: descuentoReserva,
           subtotal: this.datosReserva.total,
           estado: 'Activo'
         }];
 
-        // Cargar ventas del cliente y agregarlas al comprobante
+        // Cargar ventas del cliente y agregarlas al comprobante (solo productos adicionales, no la habitación)
         const todasLasVentas = this.ventasService.obtenerVentas();
         const documentoCliente = this.datosReserva.cliente.nro_documento;
 
         console.log('📊 Buscando ventas del cliente con documento:', documentoCliente);
         console.log('📊 Total ventas en sistema:', todasLasVentas.length);
+        console.log('📊 Todas las ventas:', todasLasVentas);
 
-        // Filtrar ventas por documento del cliente
-        const ventasCliente = todasLasVentas.filter(venta =>
-          this.datosReserva?.cliente?.nombres_apellidos && venta.cliente.includes(this.datosReserva.cliente.nombres_apellidos) ||
-          venta.cliente === documentoCliente
-        );
+        // Filtrar ventas: solo incluir productos que NO sean de tipo 'habitacion'
+        // y que coincidan con el cliente o la habitación
+        const ventasCliente = todasLasVentas.filter(venta => {
+          // Primero verificar si es venta de habitación (excluir estas)
+          const ventaTipo = (venta as any).tipo;
+          const esVentaHabitacion = ventaTipo === 'habitacion';
 
-        console.log('📊 Ventas encontradas del cliente:', ventasCliente);
+          console.log(`🔍 Venta: ${venta.productos}, tipo: ${ventaTipo}, esHabitacion: ${esVentaHabitacion}`);
 
-        // Agregar productos de las ventas al comprobante
+          if (esVentaHabitacion) {
+            return false; // Excluir ventas de habitación
+          }
+
+          // Excluir ventas que contengan "Habitación" en los productos
+          const productos = venta.productos || [];
+          const contieneHabitacion = productos.some((p: any) => {
+            const nombreProducto = typeof p === 'string' ? p : (p.nombre || p.descripcion || '');
+            return nombreProducto.toLowerCase().includes('habitación') || nombreProducto.toLowerCase().includes('habitacion');
+          });
+
+          if (contieneHabitacion) {
+            console.log('🔍 Excluyendo venta que contiene "Habitación":', venta);
+            return false;
+          }
+
+          // Manejar caso donde cliente es un objeto o string
+          let nombreVenta = '';
+          if (typeof venta.cliente === 'string') {
+            nombreVenta = venta.cliente;
+          } else if (venta.cliente && typeof venta.cliente === 'object') {
+            nombreVenta = (venta.cliente as any).nombresApellidos || (venta.cliente as any).nombres_apellidos || '';
+          }
+
+          // Coincidir por reserva; ventas sin id_reserva usan nombre/habitación (legacy)
+          const idReservaActual = this.datosReserva?.reserva?.id_reserva;
+          const coincideReserva =
+            venta.id_reserva != null &&
+            idReservaActual != null &&
+            Number(venta.id_reserva) === Number(idReservaActual);
+
+          const coincideNombre = this.datosReserva?.cliente?.nombres_apellidos &&
+            nombreVenta.includes(this.datosReserva.cliente.nombres_apellidos);
+          const coincideHabitacion = venta.habitacion && this.datosReserva?.habitacion &&
+            String(venta.habitacion) === String(this.datosReserva.habitacion.numero);
+
+          return coincideReserva || (venta.id_reserva == null && (coincideNombre || coincideHabitacion));
+        });
+
+        console.log('📊 Ventas encontradas del cliente (solo productos adicionales):', ventasCliente);
+
+        // Agrupar productos por nombre para evitar duplicados
+        const productosAgrupados: { [key: string]: { total: number, cantidad: number } } = {};
+        
         ventasCliente.forEach(venta => {
-          venta.productos.forEach((productoNombre: string, index: number) => {
-            const precioProducto = venta.total / venta.productos.length; // Dividir total entre productos
-            this.itemsBoleta.push({
-              id: Date.now() + index,
-              idBoleta: Date.now(),
-              nombre: productoNombre,
-              detalle: 'Producto consumido',
-              precio: precioProducto,
-              cantidad: 1,
-              stock: 1,
-              subtotal: precioProducto,
-              estado: 'Activo'
+          // Preferir el detalle de items guardado (cantidad y precio reales)
+          const items = (venta as any).items;
+
+          if (Array.isArray(items) && items.length > 0) {
+            items.forEach((item: any) => {
+              const nombreProducto = item.nombre || 'Producto';
+              const cantidadItem = Number(item.cantidad) || 1;
+              const subtotalItem = Number(item.subtotal) || (Number(item.precio) || 0) * cantidadItem;
+
+              if (!productosAgrupados[nombreProducto]) {
+                productosAgrupados[nombreProducto] = { total: 0, cantidad: 0 };
+              }
+              productosAgrupados[nombreProducto].total += subtotalItem;
+              productosAgrupados[nombreProducto].cantidad += cantidadItem;
             });
+            return;
+          }
+
+          // Fallback para ventas antiguas que solo guardaron nombres
+          const productos = venta.productos || [];
+          const cantidadItems = productos.length;
+          const precioUnitario = cantidadItems > 0 ? venta.total / cantidadItems : venta.total;
+          
+          productos.forEach((producto: any) => {
+            const nombreProducto = typeof producto === 'string' ? producto : (producto.nombre || producto.descripcion || 'Producto');
+            
+            if (!productosAgrupados[nombreProducto]) {
+              productosAgrupados[nombreProducto] = { total: 0, cantidad: 0 };
+            }
+            productosAgrupados[nombreProducto].total += precioUnitario;
+            productosAgrupados[nombreProducto].cantidad += 1;
           });
         });
 
-        // Recalcular total incluyendo productos
+        // Agregar productos agrupados a la boleta
+        Object.entries(productosAgrupados).forEach(([nombre, datos], index) => {
+          const precioUnitario = datos.total / datos.cantidad;
+          this.itemsBoleta.push({
+            id: Date.now() + index,
+            idBoleta: Date.now(),
+            nombre: nombre,
+            detalle: '',
+            precio: precioUnitario,
+            cantidad: datos.cantidad,
+            stock: 1,
+            descuento: 0,
+            subtotal: datos.total,
+            estado: 'Activo'
+          });
+        });
+
+        // Recalcular total: hospedaje + productos
         const totalProductos = ventasCliente.reduce((sum, v) => sum + v.total, 0);
         const nuevoTotal = this.datosReserva.total + totalProductos;
+
+        console.log('💰 datosReserva.total:', this.datosReserva.total);
+        console.log('💰 totalProductos:', totalProductos);
+        console.log('💰 nuevoTotal:', nuevoTotal);
 
         // Actualizar el total
         this.estadoPago.total = nuevoTotal;
@@ -189,7 +279,8 @@ export class ComprobanteComponent implements OnInit {
         this.estadoPago.pendiente = 0;
 
         console.log('📊 Items del comprobante:', this.itemsBoleta);
-        console.log('📊 Total actualizado:', nuevoTotal);
+        console.log('📊 estadoPago.total:', this.estadoPago.total);
+        console.log('📊 totalBoleta getter:', this.totalBoleta);
       }
     }
   }
@@ -323,6 +414,7 @@ export class ComprobanteComponent implements OnInit {
         detalle: `Habitación ${this.datosReserva.habitacion.numero}`,
         precio: this.datosReserva.habitacion.precio,
         cantidad: 1,
+        descuento: 0,
         subtotal: this.datosReserva.total,
         stock: 1
       };
@@ -377,229 +469,160 @@ export class ComprobanteComponent implements OnInit {
     const fecha = ahora.toISOString().split('T')[0];
     const hora = ahora.toTimeString().split(' ')[0].substring(0, 5);
     const codigoHash = this.generarCodigoHash();
-    const copiaLabel = tipoCopia === 'CLIENTE' ? 'ORIGINAL - CLIENTE' : 'DUPLICADO - EMPRESA';
-    
-    // Determinar tipo de documento y serie
+    const copiaLabel = tipoCopia === 'CLIENTE' ? 'ORIGINAL' : 'DUPLICADO';
+
     const esFactura = this.tipoComprobanteActual === 'factura';
     const tituloDocumento = esFactura ? 'FACTURA ELECTRÓNICA' : 'BOLETA DE VENTA ELECTRÓNICA';
     const serieDocumento = esFactura ? 'F001' : 'B001';
     const tipoDocLabel = esFactura ? 'RUC' : 'DNI';
-    const representacionTexto = esFactura ? 'Representación impresa de la Factura Electrónica' : 'Representación impresa de la Boleta de Venta Electrónica';
-    
+
     let itemsHTML = '';
     this.itemsBoleta.forEach(item => {
       itemsHTML += `
         <tr>
-          <td style="text-align: center; padding: 8px; border: 1px solid #ddd;">${item.cantidad}</td>
-          <td style="padding: 8px; border: 1px solid #ddd;">${item.nombre} ${item.detalle || ''}</td>
-          <td style="text-align: right; padding: 8px; border: 1px solid #ddd;">S/. ${item.precio.toFixed(2)}</td>
-          <td style="text-align: right; padding: 8px; border: 1px solid #ddd;">0.00</td>
-          <td style="text-align: right; padding: 8px; border: 1px solid #ddd;">S/. ${item.subtotal.toFixed(2)}</td>
+          <td style="text-align: center; padding: 8px;">${item.cantidad}</td>
+          <td style="padding: 8px;">${item.nombre} - ${item.detalle || ''}</td>
+          <td style="text-align: right; padding: 8px;">S/. ${item.precio.toFixed(2)}</td>
+          <td style="text-align: right; padding: 8px;">${(item.descuento || 0).toFixed(2)}</td>
+          <td style="text-align: right; padding: 8px;">S/. ${item.subtotal.toFixed(2)}</td>
         </tr>
       `;
     });
-    
+
     return `
       <!DOCTYPE html>
       <html>
       <head>
-        <title>${tituloDocumento} - HOSPEDAJE LAY</title>
+        <title>${tituloDocumento}</title>
         <style>
           body {
             font-family: Arial, sans-serif;
             font-size: 12px;
             margin: 0;
             padding: 20px;
-            background: white;
           }
-          .boleta-container {
-            max-width: 800px;
+          .boleta {
+            max-width: 700px;
             margin: 0 auto;
-            border: 2px solid #333;
-            padding: 20px;
           }
           .header {
             text-align: center;
             margin-bottom: 20px;
-            border-bottom: 2px solid #333;
+            border-bottom: 1px solid #000;
             padding-bottom: 15px;
           }
-          .nombre-comercial {
-            font-size: 24px;
+          .nombre {
+            font-size: 20px;
             font-weight: bold;
-            margin: 0;
-            color: #2c3e50;
-            text-transform: uppercase;
+            margin-bottom: 5px;
           }
-          .empresa-info p {
-            margin: 3px 0;
+          .datos-empresa {
             font-size: 11px;
+            line-height: 1.4;
           }
-          .titulo-documento {
+          .titulo {
             text-align: center;
             margin: 20px 0;
-            border: 2px solid #333;
+            border: 1px solid #000;
             padding: 10px;
-          }
-          .titulo-documento h2 {
-            margin: 0;
-            font-size: 18px;
             font-weight: bold;
-            text-transform: uppercase;
-            letter-spacing: 2px;
+            font-size: 14px;
           }
-          .info-boleta {
-            margin-bottom: 20px;
+          .info {
+            margin: 15px 0;
+            padding: 10px;
+            border: 1px solid #000;
           }
           .info-row {
             display: flex;
             justify-content: space-between;
-            margin-bottom: 10px;
+            margin: 5px 0;
           }
-          .info-item {
-            flex: 1;
-          }
-          .info-item label {
-            font-weight: bold;
-          }
-          .cliente-section {
-            margin-bottom: 20px;
-            border: 1px solid #ddd;
-            padding: 15px;
-          }
-          .cliente-section h3 {
-            margin: 0 0 10px 0;
-            font-size: 14px;
-            font-weight: bold;
-            text-transform: uppercase;
-            border-bottom: 1px solid #ddd;
-            padding-bottom: 5px;
-          }
-          .detalle-table {
+          table {
             width: 100%;
             border-collapse: collapse;
-            margin: 10px 0;
+            margin: 15px 0;
+            border: 1px solid #000;
           }
-          .detalle-table th,
-          .detalle-table td {
-            border: 1px solid #ddd;
+          th {
+            background: #000;
+            color: #fff;
             padding: 8px;
             text-align: left;
-          }
-          .detalle-table th {
-            background-color: #f8f9fa;
-            font-weight: bold;
             font-size: 11px;
-            text-transform: uppercase;
           }
-          .totales-section {
-            margin-bottom: 20px;
-            border: 1px solid #ddd;
-            padding: 15px;
+          td {
+            padding: 8px;
+            border: 1px solid #000;
+            font-size: 11px;
           }
-          .totales-row {
+          .totales {
+            margin: 15px 0;
+            padding: 10px;
+            border: 1px solid #000;
+          }
+          .total-row {
             display: flex;
             justify-content: space-between;
-            margin-bottom: 5px;
+            margin: 5px 0;
           }
-          .totales-row.total {
-            border-top: 2px solid #333;
-            padding-top: 5px;
+          .total-row.final {
+            border-top: 1px solid #000;
+            padding-top: 10px;
+            margin-top: 10px;
             font-weight: bold;
             font-size: 14px;
           }
-          .letras-section {
-            margin-bottom: 20px;
-            padding: 10px;
-            background-color: #f8f9fa;
-            border: 1px solid #ddd;
-          }
           .footer {
-            margin-top: 30px;
-            border-top: 2px solid #333;
-            padding-top: 15px;
+            margin-top: 20px;
+            padding-top: 10px;
+            border-top: 1px solid #000;
             text-align: center;
             font-size: 10px;
-            color: #666;
           }
           @media print {
-            body { margin: 0; }
-            .boleta-container { border: none; }
+            body { margin: 0; padding: 10px; }
           }
         </style>
       </head>
       <body>
-        <div class="boleta-container">
-          <!-- Header -->
+        <div class="boleta">
           <div class="header">
-            <h1 class="nombre-comercial">HOSPEDAJE LAY</h1>
-            <div class="empresa-info">
-              <p><strong>Razón Social:</strong> ANDA INTERNACIONAL INDIVIDUAL DE RESPONSABILIDAD LIMITADA</p>
-              <p><strong>RUC:</strong> 20609451522</p>
-              <p><strong>Dirección:</strong> JIRON FRANCISCO PIZARRO 627, LIMA - LIMA - LIMA</p>
-              <p><strong>Teléfono:</strong> 987654321</p>
-              <p><strong>Email:</strong> info@hospedajelay.com</p>
+            <div class="nombre">HOSPEDAJE LAY</div>
+            <div class="datos-empresa">
+              <p>RUC: 20609451522</p>
+              <p>Jr. Francisco Pizarro 627, Trujillo</p>
+              <p>Tel: 987654321</p>
             </div>
           </div>
 
-          <!-- Título -->
-          <div class="titulo-documento">
-            <h2>${tituloDocumento}</h2>
-            <div style="color: red; font-weight: bold; margin: 10px 0;">${copiaLabel}</div>
+          <div class="titulo">
+            ${tituloDocumento}<br>
+            <span style="font-size: 11px; font-weight: normal;">${copiaLabel}</span>
           </div>
 
-          <!-- Información del documento -->
-          <div class="info-boleta">
+          <div class="info">
             <div class="info-row">
-              <div class="info-item">
-                <label>Número de ${esFactura ? 'Factura' : 'Boleta'}:</label>
-                <span>${serieDocumento}-${this.numeroBoleta}</span>
-              </div>
-              <div class="info-item">
-                <label>Fecha Emisión:</label>
-                <span>${fecha}</span>
-              </div>
-              <div class="info-item">
-                <label>Hora:</label>
-                <span>${hora}</span>
-              </div>
+              <span>N°: ${serieDocumento}-${this.numeroBoleta}</span>
+              <span>Fecha: ${fecha}</span>
+              <span>Hora: ${hora}</span>
             </div>
           </div>
 
-          <!-- Datos del cliente -->
-          <div class="cliente-section">
-            <h3>DATOS DEL CLIENTE</h3>
-            <div class="info-row">
-              <div class="info-item">
-                <label>Nombre/Razón Social:</label>
-                <span>${this.clienteBoleta?.nombresApellidos || '-'}</span>
-              </div>
-              <div class="info-item">
-                <label>${tipoDocLabel}:</label>
-                <span>${this.clienteBoleta?.numeroDocumento || '-'}</span>
-              </div>
-            </div>
-            <div class="info-row">
-              <div class="info-item">
-                <label>Teléfono:</label>
-                <span>${this.clienteBoleta?.telefono || '-'}</span>
-              </div>
-              <div class="info-item">
-                <label>Dirección:</label>
-                <span>${this.clienteBoleta?.direccion || '-'}</span>
-              </div>
-            </div>
+          <div class="info">
+            <strong>CLIENTE:</strong><br>
+            Nombre: ${this.clienteBoleta?.nombresApellidos || '-'}<br>
+            ${tipoDocLabel}: ${this.clienteBoleta?.numeroDocumento || '-'}<br>
+            Tel: ${this.clienteBoleta?.telefono || '-'}
           </div>
 
-          <!-- Detalle de la venta -->
-          <h3 style="margin: 20px 0 10px 0; font-size: 14px; font-weight: bold;">DETALLE DE VENTA</h3>
-          <table class="detalle-table">
+          <table>
             <thead>
               <tr>
-                <th>CANT.</th>
+                <th>CANT</th>
                 <th>DESCRIPCIÓN</th>
-                <th>P. UNIT.</th>
-                <th>DESCUENTO</th>
+                <th>P. UNIT</th>
+                <th>DESC</th>
                 <th>IMPORTE</th>
               </tr>
             </thead>
@@ -608,32 +631,29 @@ export class ComprobanteComponent implements OnInit {
             </tbody>
           </table>
 
-          <!-- Totales -->
-          <div class="totales-section">
-            <div class="totales-row">
-              <div class="totales-label">OP. GRAVADA:</div>
-              <div class="totales-value">S/. ${this.gravada.toFixed(2)}</div>
+          <div class="totales">
+            <div class="total-row">
+              <span>Op. Gravada:</span>
+              <span>S/. ${this.gravada.toFixed(2)}</span>
             </div>
-            <div class="totales-row">
-              <div class="totales-label">IGV (18%):</div>
-              <div class="totales-value">S/. ${this.igv.toFixed(2)}</div>
+            <div class="total-row">
+              <span>IGV (18%):</span>
+              <span>S/. ${this.igv.toFixed(2)}</span>
             </div>
-            <div class="totales-row total">
-              <div class="totales-label">TOTAL A PAGAR:</div>
-              <div class="totales-value">S/. ${this.totalBoleta.toFixed(2)}</div>
+            <div class="total-row final">
+              <span>TOTAL:</span>
+              <span>S/. ${this.totalBoleta.toFixed(2)}</span>
             </div>
           </div>
 
-          <!-- Monto en letras -->
-          <div class="letras-section">
-            <p><strong>SON:</strong> ${this.totalEnLetras}</p>
+          <div class="info">
+            SON: ${this.totalEnLetras}
           </div>
 
-          <!-- Pie de página -->
           <div class="footer">
-            <p>${representacionTexto}</p>
-            <p>Para consultar el documento electrónico visite: www.sunat.gob.pe</p>
-            <p>Autenticado con Código Hash: ${codigoHash}</p>
+            <p>${esFactura ? 'Representación impresa de Factura Electrónica' : 'Representación impresa de Boleta Electrónica'}</p>
+            <p>www.sunat.gob.pe</p>
+            <p>Hash: ${codigoHash}</p>
           </div>
         </div>
       </body>
@@ -769,6 +789,18 @@ export class ComprobanteComponent implements OnInit {
 
   volver(): void {
     this.comprobanteService.limpiarDatos();
-    this.router.navigate(['/habitaciones']);
+
+    // Si viene de una reserva, volver al detalle de la reserva usando el id_habitacion
+    if (this.datosReserva && this.datosReserva.reserva && this.datosReserva.reserva.id_habitacion) {
+      const idHabitacion = this.datosReserva.reserva.id_habitacion;
+      this.router.navigate(['/habitaciones/detalle-reserva', idHabitacion]);
+    } else if (this.datosReserva && this.datosReserva.habitacion && this.datosReserva.habitacion.id) {
+      // Si no tiene ID de reserva, ir al detalle de la habitación
+      const idHabitacion = this.datosReserva.habitacion.id;
+      this.router.navigate(['/habitaciones/detalle', idHabitacion]);
+    } else {
+      // Si no viene de reserva, ir a habitaciones
+      this.router.navigate(['/habitaciones']);
+    }
   }
 }

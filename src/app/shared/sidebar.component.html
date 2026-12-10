@@ -23,7 +23,11 @@
     <nav class="main-nav">
       <ul>
         <li *ngFor="let item of menuItems">
-          <a [routerLink]="item.route" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">
+          <a [routerLink]="item.route" 
+             routerLinkActive="active" 
+             [routerLinkActiveOptions]="{ exact: true }"
+             [class.disabled]="isMenuItemDisabled(item)"
+             (click)="onMenuItemClick(item, $event)">
             <div class="nav-content">
               <div class="nav-left">
                 <i [class]="item.icon"></i>

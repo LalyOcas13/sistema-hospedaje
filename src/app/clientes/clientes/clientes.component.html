@@ -88,6 +88,8 @@
 
         <tr>
 
+          <th>Código</th>
+
           <th>N°</th>
 
           <th>Tipo de documento</th>
@@ -119,6 +121,8 @@
       <tbody>
 
         <tr *ngFor="let cliente of paginatedClientes; let i = index">
+
+          <td><strong>{{ cliente.codigo || '-' }}</strong></td>
 
           <td>{{ i + 1 }}</td>
 
@@ -250,6 +254,26 @@
 
             <div class="form-group">
 
+              <label for="codigo">Código</label>
+
+              <input
+
+                type="text"
+
+                id="codigo"
+
+                class="form-control"
+
+                value="Generado automáticamente"
+
+                disabled
+
+              >
+
+            </div>
+
+            <div class="form-group">
+
               <label for="tipo_documento">Tipo de documento</label>
 
               <select 
@@ -290,26 +314,72 @@
 
               <label for="nro_documento">Número de Documento</label>
 
-              <input 
+              <div class="input-group">
+                <input
 
-                type="text" 
+                  type="text"
 
-                id="nro_documento" 
+                  id="nro_documento"
 
-                formControlName="nro_documento"
+                  formControlName="nro_documento"
 
-                placeholder="Ingrese número de documento"
+                  placeholder="Ingrese número de documento"
 
-                [class.is-invalid]="submitted && f['nro_documento'].errors"
+                  [class.is-invalid]="submitted && f['nro_documento'].errors"
 
-              >
+                  [maxlength]="clienteForm.get('tipo_documento')?.value === 'DNI' ? 8 : 12"
+
+                >
+                <button type="button" class="btn btn-search" (click)="consultarDNI()" [disabled]="consultandoDNI" title="Consultar DNI (opcional)">
+                  <i class="fas fa-search" *ngIf="!consultandoDNI"></i>
+                  <i class="fas fa-spinner fa-spin" *ngIf="consultandoDNI"></i>
+                </button>
+              </div>
 
               <div class="invalid-feedback" *ngIf="submitted && f['nro_documento'].errors && f['nro_documento'].errors['required']">
 
                 El número de documento es requerido
 
               </div>
+              <div class="invalid-feedback" *ngIf="submitted && f['nro_documento'].errors && f['nro_documento'].errors['pattern']">
 
+                Formato de documento inválido
+
+              </div>
+            </div>
+
+            <div class="form-group">
+
+              <label for="telefono">Teléfono</label>
+
+              <input
+
+                type="text"
+
+                id="telefono"
+
+                formControlName="telefono"
+
+                placeholder="Ingrese teléfono (ej: 912345678)"
+
+                maxlength="9"
+
+                [class.is-invalid]="(submitted || f['telefono'].touched) && f['telefono'].errors"
+
+                (input)="onTelefonoInput($event)"
+
+              >
+
+              <div class="invalid-feedback" *ngIf="(submitted || f['telefono'].touched) && f['telefono'].errors && f['telefono'].errors['required']">
+
+                El teléfono es requerido
+
+              </div>
+              <div class="invalid-feedback" *ngIf="(submitted || f['telefono'].touched || f['telefono'].dirty) && f['telefono'].errors && f['telefono'].errors['pattern']">
+
+                El teléfono debe empezar con 9 y tener 9 dígitos
+
+              </div>
             </div>
 
           </div>
@@ -352,41 +422,13 @@
 
             <div class="form-group">
 
-              <label for="telefono">Teléfono</label>
-
-              <input 
-
-                type="tel" 
-
-                id="telefono" 
-
-                formControlName="telefono"
-
-                placeholder="Número de teléfono"
-
-                [class.is-invalid]="submitted && f['telefono'].errors"
-
-              >
-
-              <div class="invalid-feedback" *ngIf="submitted && f['telefono'].errors && f['telefono'].errors['required']">
-
-                El teléfono es requerido
-
-              </div>
-
-            </div>
-
-            
-
-            <div class="form-group">
-
               <label for="acompanante">Acompañante</label>
 
-              <input 
+              <input
 
-                type="text" 
+                type="text"
 
-                id="acompanante" 
+                id="acompanante"
 
                 formControlName="acompanante"
 

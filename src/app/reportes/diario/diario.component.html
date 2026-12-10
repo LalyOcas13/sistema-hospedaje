@@ -7,9 +7,18 @@
     </div>
   </div>
 
-  <!-- Selector de vista y fecha -->
+  <!-- Filtros y controles -->
   <div class="controles-superiores">
-    <div class="selector-vista">
+    <div class="filtros">
+      <input 
+        type="date" 
+        [(ngModel)]="fechaSeleccionada"
+        (change)="onFechaChange()"
+        class="input-fecha"
+      >
+    </div>
+    
+    <div class="controles-vista">
       <button 
         class="btn-vista" 
         [class.active]="vistaActual === 'resumen'"
@@ -26,15 +35,6 @@
         <i class="fas fa-list"></i>
         Detalles
       </button>
-    </div>
-    
-    <div class="controles-fecha">
-      <input 
-        type="date" 
-        [(ngModel)]="fechaSeleccionada"
-        (change)="onFechaChange()"
-        class="input-fecha"
-      >
       <button class="btn-exportar" (click)="exportarReporte()">
         <i class="fas fa-download"></i>
         Exportar
@@ -48,26 +48,35 @@
 
   <!-- Vista de Resumen -->
   <div class="vista-resumen" *ngIf="vistaActual === 'resumen'">
-    <div class="resumen-grid">
+    <!-- Mensaje cuando no hay datos -->
+    <div class="mensaje-sin-datos" *ngIf="!hayDatos">
+      <i class="fas fa-info-circle"></i>
+      <p>No hay ventas registradas para la fecha: <strong>{{ fechaFormateada }}</strong></p>
+    </div>
+
+    <!-- Tarjetas principales -->
+    <div class="resumen-grid" *ngIf="hayDatos">
       <!-- Tarjeta de totales -->
       <div class="tarjeta-resumen principal">
         <div class="tarjeta-header">
           <h3>📊 Resumen del Día</h3>
-          <span class="fecha">{{ resumenDiario.fecha }}</span>
+          <span class="periodo">{{ fechaFormateada }}</span>
         </div>
         <div class="tarjeta-contenido">
-          <div class="metrica">
+          <div class="metrica-principal">
             <span class="label">Total Ventas</span>
-            <span class="valor principal">${{ resumenDiario.totalVentas | number:'1.2-2' }}</span>
+            <span class="valor">${{ resumenDiario.totalVentas | number:'1.2-2' }}</span>
           </div>
           <div class="metricas-desglose">
             <div class="metrica">
               <span class="label">Pagado</span>
               <span class="valor pagado">${{ resumenDiario.totalPagado | number:'1.2-2' }}</span>
+              <span class="porcentaje">{{ (resumenDiario.totalVentas > 0 ? (resumenDiario.totalPagado / resumenDiario.totalVentas * 100) : 0) | number:'1.1-1' }}%</span>
             </div>
             <div class="metrica">
               <span class="label">Pendiente</span>
               <span class="valor pendiente">${{ resumenDiario.totalPendiente | number:'1.2-2' }}</span>
+              <span class="porcentaje">{{ (resumenDiario.totalVentas > 0 ? (resumenDiario.totalPendiente / resumenDiario.totalVentas * 100) : 0) | number:'1.1-1' }}%</span>
             </div>
           </div>
           <div class="metrica">
@@ -80,29 +89,43 @@
       <!-- Productos más vendidos -->
       <div class="tarjeta-resumen">
         <div class="tarjeta-header">
-          <h3>🏆 Productos Más Vendidos</h3>
+          <h3> Productos Más Vendidos</h3>
         </div>
         <div class="tarjeta-contenido">
-          <div class="productos-lista">
-            <div class="producto-item" *ngFor="let producto of resumenDiario.productosMasVendidos">
+          <div class="productos-ranking" *ngIf="resumenDiario.productosMasVendidos.length > 0; else sinProductosVendidos">
+            <div class="producto-ranking" *ngFor="let producto of resumenDiario.productosMasVendidos; let i = index">
+              <span class="ranking">{{ i + 1 }}</span>
               <span class="producto-nombre">{{ producto.nombre }}</span>
               <span class="producto-cantidad">{{ producto.cantidad }} unidades</span>
             </div>
           </div>
+          <ng-template #sinProductosVendidos>
+            <div class="metrica">
+              <span class="label">Sin productos vendidos hoy</span>
+            </div>
+          </ng-template>
         </div>
       </div>
+
     </div>
   </div>
 
   <!-- Vista de Detalles -->
   <div class="vista-detalles" *ngIf="vistaActual === 'detalles'">
-    <div class="tabla-container">
+    <!-- Mensaje cuando no hay datos -->
+    <div class="mensaje-sin-datos" *ngIf="!hayDatos">
+      <i class="fas fa-info-circle"></i>
+      <p>No hay ventas registradas para la fecha: <strong>{{ fechaFormateada }}</strong></p>
+    </div>
+
+    <div class="tabla-container" *ngIf="hayDatos">
       <table class="tabla-ventas">
         <thead>
           <tr>
             <th>ID</th>
             <th>Cliente</th>
             <th>Habitación</th>
+            <th>Tipo</th>
             <th>Productos</th>
             <th>Total</th>
             <th>Estado</th>
@@ -114,12 +137,10 @@
             <td>{{ venta.id }}</td>
             <td>{{ venta.cliente }}</td>
             <td>{{ venta.habitacion }}</td>
+            <td>{{ venta.tipoHabitacion || '-' }}</td>
             <td>
               <div class="productos-cell">
-                <span *ngFor="let producto of venta.productos; let last = last" 
-                      class="producto-tag">
-                  {{ producto }}{{ last ? '' : ', ' }}
-                </span>
+                <span class="producto-tag">{{ textoProductos(venta) }}</span>
               </div>
             </td>
             <td class="total">${{ venta.total | number:'1.2-2' }}</td>

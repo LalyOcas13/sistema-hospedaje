@@ -11,7 +11,19 @@ import { User } from '../models/user.model';
 export class EditarUsuarioComponent implements OnInit, OnChanges {
   
   @Input() isVisible: boolean = false;
-  @Input() usuario: User | null = null;
+  private _usuario: User | null = null;
+  @Input() set usuario(value: User | null) {
+    this._usuario = value;
+    console.log('=== Setter usuario llamado ===');
+    console.log('Usuario recibido en setter:', JSON.stringify(value, null, 2));
+    console.log('Formulario existe:', !!this.usuarioForm);
+    if (value && this.usuarioForm) {
+      this.cargarDatosUsuario();
+    }
+  }
+  get usuario(): User | null {
+    return this._usuario;
+  }
   @Output() closeModalEvent = new EventEmitter<void>();
   @Output() usuarioActualizado = new EventEmitter<User>();
 
@@ -24,19 +36,29 @@ export class EditarUsuarioComponent implements OnInit, OnChanges {
   ngOnInit(): void {
     console.log('EditarUsuarioComponent inicializado');
     this.initializeForm();
+    // Cargar datos si el usuario ya está disponible
+    if (this._usuario) {
+      this.cargarDatosUsuario();
+    }
   }
 
   ngOnChanges(): void {
-    console.log('Cambios en EditarUsuarioComponent, usuario:', this.usuario);
-    if (this.usuario) {
+    console.log('=== ngOnChanges llamado ===');
+    console.log('Usuario recibido:', JSON.stringify(this.usuario, null, 2));
+    console.log('isVisible:', this.isVisible);
+    if (this.usuario && this.usuarioForm) {
       this.cargarDatosUsuario();
     }
   }
 
   private initializeForm(): void {
     this.usuarioForm = this.fb.group({
+      dni: [''],
       name: ['', [Validators.required]],
+      nombres: [''],
+      apellidos: [''],
       email: ['', [Validators.required, Validators.email]],
+      password: ['', [Validators.minLength(6)]],
       role: ['', [Validators.required]],
       status: ['Activo', [Validators.required]]
     });
@@ -46,14 +68,23 @@ export class EditarUsuarioComponent implements OnInit, OnChanges {
     console.log('cargarDatosUsuario llamado con usuario:', this.usuario);
     if (this.usuario) {
       console.log('Datos a cargar:', {
+        dni: this.usuario.dni,
         name: this.usuario.name,
+        nombres: this.usuario.nombres,
+        apellidos: this.usuario.apellidos,
         email: this.usuario.email,
         role: this.usuario.role,
         status: this.usuario.status
       });
+      // Reiniciar el formulario antes de cargar datos
+      this.usuarioForm.reset();
       this.usuarioForm.patchValue({
+        dni: this.usuario.dni || '',
         name: this.usuario.name,
+        nombres: this.usuario.nombres || '',
+        apellidos: this.usuario.apellidos || '',
         email: this.usuario.email,
+        password: '', // No mostrar la contraseña actual por seguridad
         role: this.usuario.role,
         status: this.usuario.status
       });
@@ -104,8 +135,12 @@ export class EditarUsuarioComponent implements OnInit, OnChanges {
     this.submitted = false;
     if (this.usuarioForm) {
       this.usuarioForm.reset({
+        dni: '',
         name: '',
+        nombres: '',
+        apellidos: '',
         email: '',
+        password: '',
         role: '',
         status: 'Activo'
       });

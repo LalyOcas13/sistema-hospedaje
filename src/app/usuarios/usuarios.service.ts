@@ -4,9 +4,13 @@ import { delay } from 'rxjs/operators';
 
 export interface Usuario {
   id: number;
-  nombre: string;
+  nombre_usuario: string;
   email: string;
-  rol: 'admin' | 'empleado';
+  password: string;
+  dni?: string;
+  nombres?: string;
+  apellidos?: string;
+  rol: 'admin' | 'recepcionista';
 }
 
 @Injectable({

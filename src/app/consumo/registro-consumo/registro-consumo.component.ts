@@ -1,5 +1,6 @@
 import { Component, OnInit } from '@angular/core';
 import { MensajeFlotanteService } from '../../shared/mensaje-flotante/mensaje-flotante.service';
+import { AuthService } from '../../auth/auth.service';
 
 // Importar interfaces desde el modelo compartido
 interface Producto {
@@ -8,6 +9,7 @@ interface Producto {
   detalle: string;
   precio: number;
   cantidad: number;
+  stock?: number;
   estado: string;
   codigoBarras?: string;
 }
@@ -19,7 +21,7 @@ interface Producto {
   styleUrl: './registro-consumo.component.css'
 })
 export class RegistroConsumoComponent implements OnInit {
-  
+
   currentUser: any;
   userName = 'Laly Melissa Ocas Vasquez';
   pageSize = 10;
@@ -47,11 +49,63 @@ export class RegistroConsumoComponent implements OnInit {
 
   filteredProductos = [...this.productos];
 
-  constructor(private mensajeFlotanteService: MensajeFlotanteService) { }
+  constructor(
+    private mensajeFlotanteService: MensajeFlotanteService,
+    private authService: AuthService
+  ) { }
 
   ngOnInit(): void {
-    this.currentUser = { name: this.userName };
+    this.loadCurrentUser();
+    this.cargarProductos();
     this.filterProductos();
+  }
+
+  private cargarProductos(): void {
+    const guardados = localStorage.getItem('hoteleria_productos');
+    if (!guardados) {
+      this.persistirProductos();
+      return;
+    }
+
+    try {
+      const productos = JSON.parse(guardados) as Producto[];
+      if (Array.isArray(productos)) {
+        this.productos = productos.map((producto, index) => {
+          const stock = typeof producto.stock === 'number'
+            ? producto.stock
+            : (typeof producto.cantidad === 'number' ? producto.cantidad : 0);
+          return {
+            ...producto,
+            id: producto.id || index + 1,
+            cantidad: stock,
+            stock
+          };
+        });
+      }
+    } catch (error) {
+      console.error('No se pudieron cargar los productos:', error);
+      this.persistirProductos();
+    }
+  }
+
+  private persistirProductos(): void {
+    const productosParaVenta = this.productos.map(producto => ({
+      ...producto,
+      cantidad: 0,
+      stock: typeof producto.stock === 'number'
+        ? producto.stock
+        : producto.cantidad
+    }));
+
+    localStorage.setItem('hoteleria_productos', JSON.stringify(productosParaVenta));
+  }
+
+  loadCurrentUser(): void {
+    const user = this.authService.getCurrentUser();
+    if (user && user.name) {
+      this.userName = user.name;
+    }
+    this.currentUser = { name: this.userName };
   }
 
   
@@ -91,7 +145,9 @@ export class RegistroConsumoComponent implements OnInit {
       if (index > -1) {
         this.productos[index] = {
           ...this.productos[index],
-          ...producto
+          ...producto,
+          cantidad: Number(producto.cantidad),
+          stock: Number(producto.cantidad)
         };
         console.log('✅ Producto actualizado:', this.productos[index]);
       }
@@ -100,11 +156,14 @@ export class RegistroConsumoComponent implements OnInit {
       const nuevoId = Math.max(...this.productos.map(p => p.id)) + 1;
       this.productos.push({
         id: nuevoId,
-        ...producto
+        ...producto,
+        cantidad: Number(producto.cantidad),
+        stock: Number(producto.cantidad)
       });
       console.log('✅ Producto creado:', producto);
     }
     
+    this.persistirProductos();
     this.filterProductos();
     this.hideModal();
     this.resetForm();
@@ -177,6 +236,7 @@ export class RegistroConsumoComponent implements OnInit {
       if (index > -1) {
         this.productos.splice(index, 1);
         console.log('✅ Producto eliminado:', producto);
+        this.persistirProductos();
         
         // Actualizar lista filtrada
         this.filterProductos();
@@ -232,6 +292,6 @@ export class RegistroConsumoComponent implements OnInit {
 
   actualizarEstado(producto: any): void {
     console.log('Estado actualizado:', producto.nombre, 'nuevo estado:', producto.estado);
-    // Aquí puedes agregar lógica para guardar el cambio en la base de datos
+    this.persistirProductos();
   }
 }

@@ -5,6 +5,7 @@ import { LocalStorageService } from '../../shared/services/local-storage.service
 
 export interface Cliente {
   id_cliente: number;
+  codigo?: string;
   tipo_documento: 'DNI' | 'CE' | 'PASAPORTE';
   nro_documento: string;
   nombres_apellidos: string;

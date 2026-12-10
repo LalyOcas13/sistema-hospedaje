@@ -35,17 +35,18 @@
 
   <div class="area-contenido" *ngIf="!cargando && !error">
     <div class="grid-habitaciones">
-      <div class="tarjeta-habitacion" 
-           *ngFor="let habitacion of habitacionesFiltradas; trackBy: trackByHabitacion" 
-           [ngStyle]="{
-             'background-color': habitacion.estado === 'ocupada' ? '#ff6b6b' : 
-                               habitacion.estado === 'disponible' ? '#4ecd72' : 
-                               habitacion.estado === 'reservada' ? '#45b7d1' : 
-                               habitacion.estado === 'mantenimiento' ? '#ffa500' : '#ccc',
-             'color': '#fff'
+      <div class="tarjeta-habitacion"
+           *ngFor="let habitacion of habitacionesFiltradas; trackBy: trackByHabitacion"
+           [ngClass]="{
+             'ocupada': habitacion.estado === 'ocupada' || habitacion.estado === 'Ocupado',
+             'disponible': habitacion.estado === 'disponible' || habitacion.estado === 'Disponible',
+             'reservada': habitacion.estado === 'reservada' || habitacion.estado === 'Reservado',
+             'mantenimiento': habitacion.estado === 'mantenimiento' || habitacion.estado === 'Mantenimiento',
+             'cursor-pointer': habitacion.estado === 'disponible' || habitacion.estado === 'Disponible'
            }"
+           [ngStyle]="getEstadoColor(habitacion.estado)"
            (click)="reservarHabitacion(habitacion)"
-           [class.cursor-pointer]="habitacion.estado === 'disponible'">
+           [attr.data-estado]="habitacion.estado">
 
         <!-- Botones de acción -->
         <div class="botones-accion">

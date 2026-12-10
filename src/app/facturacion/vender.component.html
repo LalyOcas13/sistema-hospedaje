@@ -11,18 +11,20 @@
     <!-- Sección de búsqueda de cliente -->
     <div class="busqueda-cliente" *ngIf="!clienteEncontrado">
       <h2>🔍 Buscar Cliente</h2>
-      <div class="busqueda-input">
-        <input 
-          type="text" 
-          placeholder="Ingrese DNI o documento..."
-          [(ngModel)]="documentoBusqueda"
-          (keyup.enter)="buscarCliente()"
-          class="input-busqueda"
+      
+      <!-- Selector de clientes -->
+      <div class="selector-clientes">
+        <label>Seleccionar por lista:</label>
+        <select 
+          [(ngModel)]="clienteSeleccionado" 
+          (change)="seleccionarClienteDropdown(clienteSeleccionado)"
+          class="select-clientes"
         >
-        <button class="btn-buscar" (click)="buscarCliente()">
-          <i class="fas fa-search"></i>
-          Buscar
-        </button>
+          <option [ngValue]="null">-- Seleccione un cliente --</option>
+          <option *ngFor="let cliente of listaClientes" [ngValue]="cliente">
+            {{ cliente.nro_documento }} - {{ cliente.nombres_apellidos }}
+          </option>
+        </select>
       </div>
     </div>
 
@@ -43,7 +45,7 @@
     <!-- Sección de escaneo de código de barras (SOLO DESPUÉS DE BUSCAR CLIENTE) -->
      
     <div class="scanner-section" *ngIf="clienteEncontrado">
-      <h2>📱 Escáner de Código de Barras</h2>
+      <h2>Escáner de Código de Barras</h2>
       <div class="cliente-actual-info">
         <p><strong>Cliente Actual:</strong> {{ clienteEncontrado.nombresApellidos }}</p>
         <p><strong>Documento:</strong> {{ clienteEncontrado.tipoDocumento }}: {{ clienteEncontrado.numeroDocumento }}</p>
@@ -58,22 +60,48 @@
             class="scanner-input"
             autofocus
           >
-          <button class="btn-scan" (click)="activarScanner()">
-            <i class="fas fa-barcode"></i>
-            Escanear
-          </button>
         </div>
-        
+
+        <!-- Selector rápido de productos -->
+        <div class="selector-productos">
+          <label><i class="fas fa-box-open"></i> Selección rápida de producto</label>
+          <select
+            [(ngModel)]="productoSeleccionadoSelector"
+            (change)="seleccionarProductoDropdown(productoSeleccionadoSelector)"
+            class="select-productos"
+          >
+            <option [ngValue]="null">🛒 Elige un producto...</option>
+            <option *ngFor="let producto of productosConStock" [ngValue]="producto">
+              {{ producto.nombre }} · {{ producto.detalle }} · S/. {{ producto.precio | number:'1.2-2' }} · Stock: {{ producto.stock }}
+            </option>
+          </select>
+        </div>
+
         <!-- Producto encontrado -->
         <div class="producto-encontrado" *ngIf="productoEncontrado">
           <div class="producto-card-mini">
             <h4>{{ productoEncontrado.nombre }}</h4>
             <p>{{ productoEncontrado.detalle }} | S/. {{ productoEncontrado.precio | number:'1.2-2' }}</p>
             <p>Stock: {{ productoEncontrado.stock }} unidades</p>
+            <div class="cantidad-confirmar">
+              <label>Cantidad:</label>
+              <input
+                type="number"
+                min="1"
+                [max]="productoEncontrado.stock"
+                [(ngModel)]="cantidadSelector"
+                class="input-cantidad-selector"
+              >
+              <span class="subtotal-preview">Subtotal: S/. {{ (productoEncontrado.precio * cantidadSelector) | number:'1.2-2' }}</span>
+            </div>
             <div class="accion-rapida">
-              <button class="btn-agregar-rapido" (click)="agregarDirectamenteAlCarrito(productoEncontrado)">
+              <button class="btn-agregar-rapido" (click)="agregarProductoSeleccionado()">
                 <i class="fas fa-plus"></i>
                 Agregar al Carrito
+              </button>
+              <button class="btn-cancelar-seleccion" (click)="cancelarSeleccionProducto()">
+                <i class="fas fa-times"></i>
+                Cancelar
               </button>
             </div>
           </div>

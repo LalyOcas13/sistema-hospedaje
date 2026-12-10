@@ -7,7 +7,7 @@ export interface User {
   id: number;
   email: string;
   name: string;
-  role: 'admin' | 'empleado';
+  role: 'admin' | 'recepcionista';
 }
 
 // Interface para la respuesta de login
@@ -43,27 +43,41 @@ export class AuthService {
     if (!adminExiste) {
       const admin = {
         id: 1,
-        nombre: 'Administrador',
+        nombre_usuario: 'Administrador',
         email: 'admin@gmail.com',
         password: '123456',
         rol: 'admin'
       };
       usuarios.push(admin);
       console.log('✅ Usuario admin creado por defecto');
+    } else {
+      // Si existe admin pero no tiene contraseña, asignarle una
+      const adminIndex = usuarios.findIndex((u: any) => u.rol === 'admin');
+      if (adminIndex !== -1 && !usuarios[adminIndex].password) {
+        usuarios[adminIndex].password = '123456';
+        console.log('✅ Contraseña de admin actualizada');
+      }
     }
 
-    // Verificar si existe empleado
-    const empleadoExiste = usuarios.some((u: any) => u.rol === 'empleado');
-    if (!empleadoExiste) {
-      const empleado = {
+    // Verificar si existe recepcionista
+    const recepcionistaExiste = usuarios.some((u: any) => u.rol === 'recepcionista');
+    if (!recepcionistaExiste) {
+      const recepcionista = {
         id: 2,
-        nombre: 'Empleado Recepción',
-        email: 'empleado@gmail.com',
+        nombre_usuario: 'Recepcionista',
+        email: 'recepcionista@gmail.com',
         password: '123456',
-        rol: 'empleado'
+        rol: 'recepcionista'
       };
-      usuarios.push(empleado);
-      console.log('✅ Usuario empleado creado por defecto');
+      usuarios.push(recepcionista);
+      console.log('✅ Usuario recepcionista creado por defecto');
+    } else {
+      // Si existe recepcionista pero no tiene contraseña, asignarle una
+      const recepcionistaIndex = usuarios.findIndex((u: any) => u.rol === 'recepcionista');
+      if (recepcionistaIndex !== -1 && !usuarios[recepcionistaIndex].password) {
+        usuarios[recepcionistaIndex].password = '123456';
+        console.log('✅ Contraseña de recepcionista actualizada');
+      }
     }
 
     // Guardar en localStorage
@@ -88,6 +102,7 @@ export class AuthService {
 
     // Obtener usuarios del localStorage
     const usuarios = JSON.parse(localStorage.getItem('hoteleria_usuarios') || '[]');
+    console.log('Usuarios en localStorage:', JSON.stringify(usuarios, null, 2));
 
     // Buscar usuario con email y password correctos
     const usuario = usuarios.find((u: any) =>
@@ -95,12 +110,17 @@ export class AuthService {
       u.password === password
     );
 
+    console.log('Usuario encontrado:', usuario ? 'SÍ' : 'NO');
+    if (usuario) {
+      console.log('Datos del usuario encontrado:', JSON.stringify(usuario, null, 2));
+    }
+
     if (usuario) {
       const response: LoginResponse = {
         user: {
           id: usuario.id,
           email: usuario.email,
-          name: usuario.nombre,
+          name: usuario.nombre_usuario || usuario.nombre, // Compatibilidad con ambos campos
           role: usuario.rol
         },
         token: 'fake-jwt-token-' + new Date().getTime()

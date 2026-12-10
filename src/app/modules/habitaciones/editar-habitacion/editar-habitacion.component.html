@@ -47,13 +47,14 @@
 
           <div class="form-group">
             <label for="piso">Piso:</label>
-            <select id="piso" formControlName="piso" class="form-control">
-              <option value="">Seleccionar piso</option>
-              <option value="1">Primer Piso</option>
-              <option value="2">Segundo Piso</option>
-              <option value="3">Tercer Piso</option>
-              <option value="4">Cuarto Piso</option>
-            </select>
+            <input
+              type="number"
+              id="piso"
+              formControlName="piso"
+              class="form-control"
+              placeholder="Ej: 1, 2, 3"
+              min="1"
+            >
             <small *ngIf="piso?.invalid && piso?.touched">
               El piso es requerido
             </small>

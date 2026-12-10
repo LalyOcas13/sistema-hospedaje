@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { Router } from '@angular/router';
+import { AuthService } from '../auth/auth.service';
 
 @Component({
   selector: 'app-recepcion',
@@ -11,6 +12,17 @@ export class RecepcionComponent {
   currentUser = {
     name: 'Administrador'
   };
+
+  constructor(private router: Router, private authService: AuthService) {
+    this.loadCurrentUser();
+  }
+
+  loadCurrentUser(): void {
+    const user = this.authService.getCurrentUser();
+    if (user && user.name) {
+      this.currentUser.name = user.name;
+    }
+  }
 
   menuItems = [
     {
@@ -28,8 +40,6 @@ export class RecepcionComponent {
       color: 'warning'
     }
   ];
-
-  constructor(private router: Router) {}
 
   navigateTo(route: string): void {
     console.log('Navegando a:', route);

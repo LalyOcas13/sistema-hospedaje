@@ -1,6 +1,7 @@
 import { Component, OnInit, AfterViewChecked, ViewEncapsulation } from '@angular/core';
 import { Router } from '@angular/router';
 import { HabitacionesService, Habitacion } from '../services/habitaciones.service';
+import { ReservasService } from '../../reservas/services/reservas.service';
 import { map } from 'rxjs/operators';
 import { MensajeFlotanteService } from '../../../shared/mensaje-flotante/mensaje-flotante.service';
 
@@ -10,7 +11,7 @@ interface HabitacionFrontend {
   numero: string;
   tipo: string;
   precio: number;
-  estado: 'disponible' | 'ocupada' | 'reservada' | 'mantenimiento';
+  estado: 'disponible' | 'ocupada' | 'reservada' | 'mantenimiento' | 'Disponible' | 'Ocupado' | 'Reservado' | 'Mantenimiento';
   descripcion?: string;
   imagen?: string;
   capacidad?: number;
@@ -43,11 +44,25 @@ export class ListarHabitacionesComponent implements OnInit, AfterViewChecked {
   constructor(
     private router: Router,
     private habitacionesService: HabitacionesService,
+    private reservasService: ReservasService,
     private mensajeFlotanteService: MensajeFlotanteService
   ) { }
 
   ngOnInit(): void {
     try {
+      // Cancelar automáticamente reservas pendientes con hora expirada
+      this.reservasService.cancelarReservasExpiradas().subscribe({
+        next: (resultado) => {
+          if (resultado.reservasCanceladas.length > 0) {
+            console.log(`Se cancelaron ${resultado.reservasCanceladas.length} reservas expiradas`);
+            console.log(`Se liberaron ${resultado.habitacionesLiberadas.length} habitaciones`);
+          }
+        },
+        error: (err) => {
+          console.error('Error al cancelar reservas expiradas:', err);
+        }
+      });
+
       this.cargarHabitaciones();
     } catch (error) {
       this.error = 'Error al cargar las habitaciones';
@@ -60,7 +75,7 @@ export class ListarHabitacionesComponent implements OnInit, AfterViewChecked {
   // Forzar recarga cuando el componente se vuelve activo
   ngAfterViewChecked(): void {
     // Verificar si hay cambios en localStorage y recargar si es necesario
-    const habitacionesGuardadas = localStorage.getItem('habitaciones');
+    const habitacionesGuardadas = localStorage.getItem('hoteleria_habitaciones');
     if (habitacionesGuardadas && this.habitaciones.length > 0) {
       try {
         const habitacionesActuales = JSON.parse(habitacionesGuardadas);
@@ -68,7 +83,7 @@ export class ListarHabitacionesComponent implements OnInit, AfterViewChecked {
           const habitacionLocal = this.habitaciones.find(h => h.id_habitacion === hab.id_habitacion);
           return !habitacionLocal || habitacionLocal.estado !== hab.estado;
         });
-        
+
         if (hayCambios) {
           this.cargarHabitacionesSimuladas();
         }
@@ -80,7 +95,7 @@ export class ListarHabitacionesComponent implements OnInit, AfterViewChecked {
   cargarHabitaciones(): void {
     this.cargando = true;
     this.error = '';
-    
+
     // Primero intentar cargar desde el backend
     this.habitacionesService.getHabitaciones().subscribe({
       next: (data) => {
@@ -91,12 +106,13 @@ export class ListarHabitacionesComponent implements OnInit, AfterViewChecked {
           numero: hab.numero,
           tipo: hab.tipo_habitacion,
           precio: hab.precio,
-          estado: hab.estado.toLowerCase() as 'disponible' | 'ocupada' | 'reservada',
+          estado: hab.estado.toLowerCase() as 'disponible' | 'ocupada' | 'reservada' | 'mantenimiento',
           descripcion: hab.descripcion,
           imagen: `https://images.unsplash.com/photo-1566073771259-6a8506099945?w=300&h=200&fit=crop`,
           capacidad: this.getCapacidadPorTipo(hab.tipo_habitacion),
           piso: Math.floor(hab.id_habitacion / 100) || 1
         }));
+        console.log('🎨 Estados de habitaciones cargadas:', this.habitaciones.map(h => ({ numero: h.numero, estado: h.estado })));
         this.aplicarFiltros();
         this.cargando = false;
       },
@@ -108,20 +124,24 @@ export class ListarHabitacionesComponent implements OnInit, AfterViewChecked {
   }
 
   private cargarHabitacionesSimuladas(): void {
-    // Primero intentar cargar desde localStorage
-    const habitacionesGuardadas = localStorage.getItem('habitaciones');
+    // Intentar cargar desde localStorage primero
+    const habitacionesGuardadas = localStorage.getItem('hoteleria_habitaciones');
     let habitaciones: any[] = [];
-    
+
     if (habitacionesGuardadas) {
       try {
         habitaciones = JSON.parse(habitacionesGuardadas);
+        console.log('✅ Habitaciones cargadas desde localStorage:', habitaciones.length);
+        console.log('📋 Estados de habitaciones:', habitaciones.map((h: any) => ({ numero: h.numero, estado: h.estado, estadoTipo: typeof h.estado })));
       } catch (error) {
+        console.error('❌ Error al parsear habitaciones de localStorage:', error);
         habitaciones = [];
       }
     }
-    
+
     // Si no hay datos en localStorage, usar datos por defecto
     if (habitaciones.length === 0) {
+      console.log('📝 Usando habitaciones por defecto');
       habitaciones = [
         { id_habitacion: 101, numero: '101', tipo_habitacion: 'Individual', precio: 50, estado: 'disponible', capacidad: 1, piso: 1, descripcion: 'Habitación individual con vista a la calle' },
         { id_habitacion: 102, numero: '102', tipo_habitacion: 'Doble', precio: 80, estado: 'disponible', capacidad: 2, piso: 1, descripcion: 'Habitación doble con cama matrimonial' },
@@ -134,18 +154,24 @@ export class ListarHabitacionesComponent implements OnInit, AfterViewChecked {
     }
     
     // Mapear al formato del frontend
-    const habitacionesSimuladas: HabitacionFrontend[] = habitaciones.map(hab => ({
-      id: hab.id_habitacion,
-      id_habitacion: hab.id_habitacion,
-      numero: hab.numero,
-      tipo: hab.tipo_habitacion,
-      precio: hab.precio,
-      estado: hab.estado as 'disponible' | 'ocupada' | 'reservada' | 'mantenimiento',
-      descripcion: hab.descripcion,
-      imagen: `https://images.unsplash.com/photo-1566073771259-6a8506099945?w=300&h=200&fit=crop`,
-      capacidad: hab.capacidad,
-      piso: hab.piso
-    }));
+    const habitacionesSimuladas: HabitacionFrontend[] = habitaciones.map(hab => {
+      const estadoNormalizado = hab.estado.toLowerCase() as 'disponible' | 'ocupada' | 'reservada' | 'mantenimiento';
+      console.log(`🔄 Habitación ${hab.numero}: estado original="${hab.estado}", estado normalizado="${estadoNormalizado}"`);
+      return {
+        id: hab.id_habitacion,
+        id_habitacion: hab.id_habitacion,
+        numero: hab.numero,
+        tipo: hab.tipo_habitacion,
+        precio: hab.precio,
+        estado: estadoNormalizado,
+        descripcion: hab.descripcion,
+        imagen: `https://images.unsplash.com/photo-1566073771259-6a8506099945?w=300&h=200&fit=crop`,
+        capacidad: hab.capacidad,
+        piso: hab.piso
+      };
+    });
+
+    console.log('🎨 Estados de habitaciones simuladas:', habitacionesSimuladas.map(h => ({ numero: h.numero, estado: h.estado })));
 
     this.habitaciones = habitacionesSimuladas;
     this.aplicarFiltros();
@@ -201,14 +227,23 @@ export class ListarHabitacionesComponent implements OnInit, AfterViewChecked {
   }
 
   async eliminarHabitacion(habitacion: HabitacionFrontend): Promise<void> {
+    let mensaje = `¿Estás seguro de que deseas eliminar la habitación "${habitacion.numero}"?`;
+    
+    if (habitacion.estado === 'ocupada' || habitacion.estado === 'reservada') {
+      mensaje += `\n\n⚠️ Esta habitación está ${habitacion.estado.toUpperCase()} y tiene reservas asociadas. Al eliminarla, también se eliminarán las reservas.`;
+    }
+    
     const confirmado = await this.mensajeFlotanteService.mostrarConfirmacion(
-      `¿Estás seguro de que deseas eliminar la habitación "${habitacion.numero}"?`,
+      mensaje,
       'Eliminar Habitación'
     );
     
     if (confirmado) {
       this.habitacionesService.eliminarHabitacion(habitacion.id_habitacion).subscribe({
         next: () => {
+          // Eliminar también las reservas asociadas a esta habitación
+          this.eliminarReservasDeHabitacion(habitacion.id_habitacion);
+          
           this.habitaciones = this.habitaciones.filter(h => h.id !== habitacion.id);
           this.aplicarFiltros();
           this.mensajeFlotanteService.mostrarInfo(
@@ -224,6 +259,12 @@ export class ListarHabitacionesComponent implements OnInit, AfterViewChecked {
         }
       });
     }
+  }
+
+  private eliminarReservasDeHabitacion(idHabitacion: number): void {
+    const reservas = JSON.parse(localStorage.getItem('hoteleria_reservas') || '[]');
+    const reservasFiltradas = reservas.filter((r: any) => r.id_habitacion !== idHabitacion);
+    localStorage.setItem('hoteleria_reservas', JSON.stringify(reservasFiltradas));
   }
 
   actualizarEstados(): void {
@@ -291,7 +332,7 @@ export class ListarHabitacionesComponent implements OnInit, AfterViewChecked {
   onImageError(event: Event, habitacion: HabitacionFrontend): void {
     // Asignar imagen de respaldo local cuando falle la carga
     const img = event.target as HTMLImageElement;
-    img.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzAwIiBoZWlnaHQ9IjIwMCIgdmlld0JveD0iMCAwIDMwMCAyMDAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIzMDAiIGhlaWdodD0iMjAwIiBmaWxsPSIjZjBmMGYwIi8+CjxyZWN0IHg9IjEwMCIgeT0iNzAiIHdpZHRoPSIxMDAiIGhlaWdodD0iNjAiIGZpbGw9IiNlMGUwZTAiLz4KPGNpcmNsZSBjeD0iMTUwIiBjeT0iMTAwIiByPSIyMCIgZmlsbD0iI2MwYzBjMCIvPgo8dGV4dCB4PSIxNTAiIHk9IjEwNSIgZm9udC1mYW1pbHk9IkFyaWFsIiBmb250LXNpemU9IjE0IiBmaWxsPSIjODA4MDgwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5JbWFnZW4gbm8gZGlzcG9uaWJsZTwvdGV4dD4KPHN2Zz4=';
+    img.src = 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzAwIiBoZWlnaHQ9IjIwMCIgdmlld0JveD0iMCAwIDMwMCAyMDAiIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CjxyZWN0IHdpZHRoPSIzMDAiIGhlaWdodD0iMjAwIiBmaWxsPSJ0cmFuc3BhcmVudCIvPgo8cmVjdCB4PSIxMDAiIHk9IjcwIiB3aWR0aD0iMTAwIiBoZWlnaHQ9IjYwIiBmaWxsPSIjZTBlMGUwIi8+CjxjaXJjbGUgY3g9IjE1MCIgY3k9IjEwMCIgcj0iMjAiIGZpbGw9IiNjMGMwYzAiLz4KPHRleHQgeD0iMTUwIiB5PSIxMDUiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxNCIgZmlsbD0iIzgwODA4MCIgdGV4dC1hbmNob3I9Im1pZGRsZSI+SW1hZ2VuIG5vIGRpc3BvbmlibGU8L3RleHQ+Cjwvc3ZnPg==';
   }
 
   private getCapacidadPorTipo(tipo: string): number {
@@ -299,6 +340,24 @@ export class ListarHabitacionesComponent implements OnInit, AfterViewChecked {
       case 'Individual': return 1;
       case 'Doble': return 2;
       default: return 2;
+    }
+  }
+
+  getEstadoColor(estado: string): any {
+    const estadoNormalizado = estado.toLowerCase();
+    switch (estadoNormalizado) {
+      case 'ocupada':
+      case 'ocupado':
+        return { 'background-color': '#ff6b6b' };
+      case 'disponible':
+        return { 'background-color': '#4ecd72' };
+      case 'reservada':
+      case 'reservado':
+        return { 'background-color': '#45b7d1' };
+      case 'mantenimiento':
+        return { 'background-color': '#ffa500' };
+      default:
+        return { 'background-color': '#4ecd72' };
     }
   }
 }

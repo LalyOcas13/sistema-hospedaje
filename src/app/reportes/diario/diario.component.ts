@@ -11,6 +11,8 @@ interface VentaDiaria {
   total: number;
   fecha: string;
   estado: 'pagado' | 'pendiente' | 'parcial';
+  tipo?: string;
+  tipoHabitacion?: string;
 }
 
 interface ResumenDiario {
@@ -36,73 +38,8 @@ export class DiarioComponent implements OnInit {
   // Vista actual
   vistaActual: 'resumen' | 'detalles' = 'resumen';
   fechaSeleccionada: string = '';
-
-  // Datos de ejemplo - Base de datos simulada
-  todasLasVentas: VentaDiaria[] = [
-    {
-      id: 1,
-      cliente: 'Juan Pérez García',
-      habitacion: 'Suite 201',
-      productos: ['Agua Mineral', 'Gaseosa'],
-      total: 25.00,
-      fecha: '2024-05-26',
-      estado: 'pagado'
-    },
-    {
-      id: 2,
-      cliente: 'María López Martínez',
-      habitacion: 'Doble 105',
-      productos: ['Snacks', 'Cerveza'],
-      total: 38.50,
-      fecha: '2024-05-26',
-      estado: 'pendiente'
-    },
-    {
-      id: 3,
-      cliente: 'Carlos Rodríguez Sánchez',
-      habitacion: 'Individual 302',
-      productos: ['Agua Mineral', 'Jugo Natural'],
-      total: 22.00,
-      fecha: '2024-05-26',
-      estado: 'parcial'
-    },
-    {
-      id: 4,
-      cliente: 'Ana García Fernández',
-      habitacion: 'Suite 205',
-      productos: ['Cerveza', 'Snacks', 'Gaseosa'],
-      total: 45.00,
-      fecha: '2024-05-26',
-      estado: 'pagado'
-    },
-    {
-      id: 5,
-      cliente: 'Luis Martínez López',
-      habitacion: 'Doble 108',
-      productos: ['Agua Mineral'],
-      total: 15.00,
-      fecha: '2024-05-27',
-      estado: 'pagado'
-    },
-    {
-      id: 6,
-      cliente: 'Carmen Rodríguez',
-      habitacion: 'Suite 201',
-      productos: ['Gaseosa', 'Snacks'],
-      total: 32.00,
-      fecha: '2024-05-27',
-      estado: 'pagado'
-    },
-    {
-      id: 7,
-      cliente: 'Pedro García',
-      habitacion: 'Individual 302',
-      productos: ['Cerveza'],
-      total: 18.00,
-      fecha: '2024-05-27',
-      estado: 'pendiente'
-    }
-  ];
+  fechaFormateada: string = '';
+  hayDatos: boolean = true;
 
   // Datos filtrados por fecha
   resumenDiario: ResumenDiario = {
@@ -128,6 +65,7 @@ export class DiarioComponent implements OnInit {
     const month = String(hoy.getMonth() + 1).padStart(2, '0');
     const day = String(hoy.getDate()).padStart(2, '0');
     this.fechaSeleccionada = `${year}-${month}-${day}`;
+    this.formatearFecha(this.fechaSeleccionada);
     this.cargarDatosPorFecha(this.fechaSeleccionada);
 
     // Suscribirse a cambios en las ventas
@@ -136,17 +74,44 @@ export class DiarioComponent implements OnInit {
     });
   }
 
+  formatearFecha(fecha: string): void {
+    const fechaObj = new Date(fecha + 'T00:00:00');
+    const options: Intl.DateTimeFormatOptions = { 
+      weekday: 'long', 
+      year: 'numeric', 
+      month: 'long', 
+      day: 'numeric' 
+    };
+    this.fechaFormateada = fechaObj.toLocaleDateString('es-ES', options);
+  }
+
   cargarDatosPorFecha(fecha: string): void {
-    // Obtener ventas del servicio (ventas reales) + datos simulados
+    // Formatear la fecha seleccionada
+    this.formatearFecha(fecha);
+
+    // Obtener ventas del servicio (solo ventas reales)
     const ventasReales = this.ventasService.obtenerVentasPorFecha(fecha);
-    const ventasSimuladas = this.todasLasVentas.filter(venta => venta.fecha === fecha);
 
     console.log('📊 Cargando datos para fecha:', fecha);
     console.log('📊 Ventas reales:', ventasReales);
-    console.log('📊 Ventas simuladas:', ventasSimuladas);
 
-    // Combinar ventas reales y simuladas
-    this.ventasDiarias = [...ventasReales, ...ventasSimuladas];
+    // Deduplicar por id; si el mismo id existe en dos formatos
+    // (duplicado antiguo 'productos' vs 'habitacion'), preferir 'habitacion'
+    const porId = new Map<number, VentaDiaria>();
+    ventasReales.forEach(v => {
+      const previa = porId.get(v.id);
+      if (!previa || (previa.tipo !== 'habitacion' && (v as any).tipo === 'habitacion')) {
+        porId.set(v.id, v);
+      }
+    });
+
+    this.ventasDiarias = Array.from(porId.values()).map(v => ({
+      ...v,
+      tipoHabitacion: this.obtenerTipoHabitacion(v.habitacion)
+    }));
+
+    // Verificar si hay datos
+    this.hayDatos = this.ventasDiarias.length > 0;
 
     // Calcular resumen
     this.resumenDiario = {
@@ -158,9 +123,9 @@ export class DiarioComponent implements OnInit {
       productosMasVendidos: this.calcularProductosMasVendidos()
     };
 
-    if (this.ventasDiarias.length === 0) {
+    if (!this.hayDatos) {
       this.mensajeFlotanteService.mostrarInfo(
-        `No hay ventas registradas para la fecha ${fecha}`,
+        `No hay ventas registradas para la fecha ${this.fechaFormateada}`,
         'Sin Datos'
       );
     }
@@ -172,13 +137,64 @@ export class DiarioComponent implements OnInit {
     }
   }
 
+  // Resolver el tipo de habitación a partir del número guardado en la venta
+  private obtenerTipoHabitacion(numeroHabitacion: string): string {
+    if (!numeroHabitacion) return '';
+    try {
+      const habitaciones = JSON.parse(localStorage.getItem('hoteleria_habitaciones') || '[]');
+      const hab = habitaciones.find((h: any) => String(h.numero) === String(numeroHabitacion));
+      return hab ? (hab.tipo_habitacion || hab.tipo || '') : '';
+    } catch {
+      return '';
+    }
+  }
+
+  // Texto a mostrar en la columna Productos
+  textoProductos(venta: VentaDiaria): string {
+    // Las ventas de habitación son un cargo de hospedaje, no compra de productos
+    if (venta.tipo === 'habitacion' || !venta.productos || venta.productos.length === 0) {
+      return '0 productos';
+    }
+
+    // Si la venta tiene items con cantidades reales, mostrarlas
+    const items = (venta as any).items;
+    if (Array.isArray(items) && items.length > 0) {
+      const resumen: { [nombre: string]: number } = {};
+      items.forEach((item: any) => {
+        const nombre = item.nombre || 'Producto';
+        resumen[nombre] = (resumen[nombre] || 0) + (Number(item.cantidad) || 1);
+      });
+      return Object.entries(resumen)
+        .map(([nombre, cantidad]) => `${nombre} x${cantidad}`)
+        .join(', ');
+    }
+
+    // Fallback: contar repeticiones en la lista de nombres
+    const conteo: { [nombre: string]: number } = {};
+    venta.productos.forEach(nombre => {
+      const key = typeof nombre === 'string' ? nombre : ((nombre as any).nombre || 'Producto');
+      conteo[key] = (conteo[key] || 0) + 1;
+    });
+    return Object.entries(conteo)
+      .map(([nombre, cantidad]) => cantidad > 1 ? `${nombre} x${cantidad}` : nombre)
+      .join(', ');
+  }
+
   private calcularProductosMasVendidos(): { nombre: string; cantidad: number }[] {
     const productosMap: { [key: string]: number } = {};
 
     this.ventasDiarias.forEach(venta => {
-      venta.productos.forEach(producto => {
-        productosMap[producto] = (productosMap[producto] || 0) + 1;
-      });
+      const items = (venta as any).items;
+      if (Array.isArray(items) && items.length > 0) {
+        items.forEach((item: any) => {
+          const nombre = item.nombre || 'Producto';
+          productosMap[nombre] = (productosMap[nombre] || 0) + (Number(item.cantidad) || 1);
+        });
+      } else {
+        (venta.productos || []).forEach(producto => {
+          productosMap[producto] = (productosMap[producto] || 0) + 1;
+        });
+      }
     });
 
     return Object.entries(productosMap)
@@ -263,12 +279,13 @@ export class DiarioComponent implements OnInit {
     const ventasData = [
       ['DETALLE DE VENTAS'],
       [''],
-      ['ID', 'Cliente', 'Habitación', 'Productos', 'Total (S/.)', 'Estado', 'Fecha'],
+      ['ID', 'Cliente', 'Habitación', 'Tipo', 'Productos', 'Total (S/.)', 'Estado', 'Fecha'],
       ...this.ventasDiarias.map(v => [
         v.id,
         v.cliente,
         v.habitacion,
-        v.productos.join(' | '),
+        v.tipoHabitacion || '-',
+        this.textoProductos(v),
         v.total,
         v.estado,
         v.fecha
@@ -287,6 +304,7 @@ export class DiarioComponent implements OnInit {
     wsVentas['E3'].s = { font: { bold: true }, fill: { fgColor: { rgb: '4472C4' } } };
     wsVentas['F3'].s = { font: { bold: true }, fill: { fgColor: { rgb: '4472C4' } } };
     wsVentas['G3'].s = { font: { bold: true }, fill: { fgColor: { rgb: '4472C4' } } };
+    wsVentas['H3'].s = { font: { bold: true }, fill: { fgColor: { rgb: '4472C4' } } };
 
     XLSX.utils.book_append_sheet(wb, wsVentas, 'Ventas');
 
@@ -325,13 +343,13 @@ export class DiarioComponent implements OnInit {
 
     let ventasHTML = '';
     this.ventasDiarias.forEach(venta => {
-      const productosStr = venta.productos.join(', ');
       ventasHTML += `
         <tr>
           <td>${venta.id}</td>
           <td>${venta.cliente}</td>
           <td>${venta.habitacion}</td>
-          <td>${productosStr}</td>
+          <td>${venta.tipoHabitacion || '-'}</td>
+          <td>${this.textoProductos(venta)}</td>
           <td>S/. ${venta.total.toFixed(2)}</td>
           <td>${venta.estado}</td>
           <td>${venta.fecha}</td>
@@ -440,6 +458,7 @@ export class DiarioComponent implements OnInit {
               <th>ID</th>
               <th>Cliente</th>
               <th>Habitación</th>
+              <th>Tipo</th>
               <th>Productos</th>
               <th>Total</th>
               <th>Estado</th>

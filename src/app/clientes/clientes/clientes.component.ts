@@ -7,6 +7,7 @@ import { ConsultaDniService } from '../services/consulta-dni.service';
 
 interface ClienteFrontend {
   id: number;
+  codigo?: string;
   tipo_documento: string;
   nro_documento: string;
   nombres_apellidos: string;
@@ -108,10 +109,10 @@ export class ClientesComponent implements OnInit {
 
   private initializeForm(): void {
     this.clienteForm = this.fb.group({
-      tipo_documento: ['', [Validators.required]],
-      nro_documento: ['', [Validators.required]],
+      tipo_documento: ['DNI', [Validators.required]],
+      nro_documento: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(8), Validators.pattern('^[0-9]{8}$')]],
       nombres_apellidos: ['', [Validators.required]],
-      telefono: ['', [Validators.required]],
+      telefono: ['', [Validators.required, Validators.minLength(9), Validators.maxLength(9), Validators.pattern('^9[0-9]{8}$')]],
       acompanante: [''],
       nacionalidad: [''],
       procedencia: [''],
@@ -119,10 +120,79 @@ export class ClientesComponent implements OnInit {
       tipoVehiculo: [''],
       estado: ['Activo']
     });
+
+    // Escuchar cambios en tipo_documento para actualizar validaciones
+    this.clienteForm.get('tipo_documento')?.valueChanges.subscribe(tipo => {
+      this.actualizarValidacionesDocumento(tipo);
+    });
+  }
+
+  actualizarValidacionesDocumento(tipoDocumento: string): void {
+    const nroDocumentoControl = this.clienteForm.get('nro_documento');
+
+    // Limpiar validaciones actuales
+    nroDocumentoControl?.clearValidators();
+
+    switch (tipoDocumento) {
+      case 'DNI':
+        // DNI: 8 dígitos numéricos
+        nroDocumentoControl?.setValidators([
+          Validators.required,
+          Validators.minLength(8),
+          Validators.maxLength(8),
+          Validators.pattern('^[0-9]{8}$')
+        ]);
+        break;
+      case 'CE':
+        // Carnet de Extranjería: 9-12 caracteres alfanuméricos
+        nroDocumentoControl?.setValidators([
+          Validators.required,
+          Validators.minLength(9),
+          Validators.maxLength(12),
+          Validators.pattern('^[A-Za-z0-9]{9,12}$')
+        ]);
+        break;
+      case 'PASAPORTE':
+        // Pasaporte: 6-12 caracteres alfanuméricos
+        nroDocumentoControl?.setValidators([
+          Validators.required,
+          Validators.minLength(6),
+          Validators.maxLength(12),
+          Validators.pattern('^[A-Za-z0-9]{6,12}$')
+        ]);
+        break;
+      default:
+        nroDocumentoControl?.setValidators([Validators.required]);
+    }
+
+    // Actualizar validación
+    nroDocumentoControl?.updateValueAndValidity();
   }
 
   get f() {
     return this.clienteForm.controls;
+  }
+
+  onTelefonoInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    let value = input.value;
+
+    // Eliminar caracteres no numéricos
+    value = value.replace(/[^0-9]/g, '');
+
+    // Si el primer dígito no es 9 y hay al menos un dígito, reemplazar con 9
+    if (value.length > 0 && value[0] !== '9') {
+      value = '9' + value.substring(1);
+    }
+
+    // Limitar a 9 dígitos
+    if (value.length > 9) {
+      value = value.substring(0, 9);
+    }
+
+    // Actualizar el valor del input y del formulario
+    input.value = value;
+    this.clienteForm.get('telefono')?.setValue(value);
   }
 
   onSubmit(): void {
@@ -270,7 +340,7 @@ export class ClientesComponent implements OnInit {
       );
     }
   }
-
+  
   // Métodos para la paginación
   get totalPages(): number {
     return Math.ceil(this.filteredClientes.length / this.pageSize);
@@ -351,12 +421,22 @@ export class ClientesComponent implements OnInit {
   }
 
   consultarDNI(): void {
-    const dni = this.clienteForm.get('nro_documento')?.value;
+    const tipoDocumento = this.clienteForm.get('tipo_documento')?.value;
+    const documento = this.clienteForm.get('nro_documento')?.value;
     
-    // Validar que el DNI tenga 8 dígitos
-    if (!dni || dni.length !== 8) {
+    // Solo consultar DNI si el tipo de documento es DNI
+    if (tipoDocumento !== 'DNI') {
       this.mensajeFlotanteService.mostrarAdvertencia(
-        'El DNI debe tener 8 dígitos',
+        'La consulta automática solo está disponible para DNI peruano',
+        'Tipo de Documento'
+      );
+      return;
+    }
+    
+    // Validar que el DNI tenga 8 dígitos (solo para DNI)
+    if (!documento || documento.length !== 8 || !/^\d+$/.test(documento)) {
+      this.mensajeFlotanteService.mostrarAdvertencia(
+        'El DNI debe tener exactamente 8 dígitos numéricos',
         'DNI Inválido'
       );
       return;
@@ -364,19 +444,21 @@ export class ClientesComponent implements OnInit {
 
     this.consultandoDNI = true;
 
-    this.consultaDniService.consultarDNI(dni).subscribe({
+    this.consultaDniService.consultarDNI(documento).subscribe({
       next: (datos) => {
         if (datos.error) {
           this.mensajeFlotanteService.mostrarAdvertencia(
-            datos.error,
-            'Error en Consulta'
+            `DNI no encontrado en la base de datos. Por favor, ingrese los datos manualmente.`,
+            'DNI No Encontrado'
           );
         } else {
           // Autocompletar el formulario con los datos del DNI
           this.clienteForm.patchValue({
+            tipo_documento: 'DNI',
+            nacionalidad: 'Peruana',
             nombres_apellidos: datos.nombre_completo
           });
-          
+
           this.mensajeFlotanteService.mostrarInfo(
             'Datos del DNI cargados correctamente',
             'Consulta Exitosa'
@@ -386,9 +468,9 @@ export class ClientesComponent implements OnInit {
       },
       error: (err) => {
         console.error('❌ Error al consultar DNI:', err);
-        this.mensajeFlotanteService.mostrarError(
-          'Error al consultar el DNI. Verifique su conexión a internet.',
-          'Error'
+        this.mensajeFlotanteService.mostrarAdvertencia(
+          'No se pudo consultar el DNI. Por favor, ingrese los datos manualmente.',
+          'Consulta Fallida'
         );
         this.consultandoDNI = false;
       }

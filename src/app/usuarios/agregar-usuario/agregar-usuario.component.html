@@ -14,30 +14,33 @@
       <form [formGroup]="usuarioForm" (ngSubmit)="onSubmit()">
         <div class="form-row">
           <div class="form-group">
-            <label for="nombres">Nombres</label>
+            <label for="nombre_usuario">Nombre de Usuario</label>
             <input 
               type="text" 
-              id="nombres" 
-              formControlName="nombres"
-              placeholder="Ingrese nombres"
-              [class.is-invalid]="submitted && f['nombres'].errors"
+              id="nombre_usuario" 
+              formControlName="nombre_usuario"
+              placeholder="Ej: Laly Ocas"
+              [class.is-invalid]="submitted && f['nombre_usuario'].errors"
             >
-            <div class="invalid-feedback" *ngIf="submitted && f['nombres'].errors && f['nombres'].errors['required']">
-              Los nombres son requeridos
+            <div class="invalid-feedback" *ngIf="submitted && f['nombre_usuario'].errors && f['nombre_usuario'].errors['required']">
+              El nombre de usuario es requerido
             </div>
           </div>
-          
+
           <div class="form-group">
-            <label for="apellidos">Apellidos</label>
+            <label for="password">Contraseña</label>
             <input 
-              type="text" 
-              id="apellidos" 
-              formControlName="apellidos"
-              placeholder="Ingrese apellidos"
-              [class.is-invalid]="submitted && f['apellidos'].errors"
+              type="password" 
+              id="password" 
+              formControlName="password"
+              placeholder="Mínimo 6 caracteres"
+              [class.is-invalid]="submitted && f['password'].errors"
             >
-            <div class="invalid-feedback" *ngIf="submitted && f['apellidos'].errors && f['apellidos'].errors['required']">
-              Los apellidos son requeridos
+            <div class="invalid-feedback" *ngIf="submitted && f['password'].errors && f['password'].errors['required']">
+              La contraseña es requerida
+            </div>
+            <div class="invalid-feedback" *ngIf="submitted && f['password'].errors && f['password'].errors['minlength']">
+              La contraseña debe tener mínimo 6 caracteres
             </div>
           </div>
         </div>
@@ -63,6 +66,54 @@
 
         <div class="form-row">
           <div class="form-group">
+            <label for="dni">DNI (Opcional - para autocompletar datos)</label>
+            <div class="input-group">
+              <input 
+                type="text" 
+                id="dni" 
+                formControlName="dni"
+                placeholder="Ingrese DNI"
+                maxlength="8"
+                [class.is-invalid]="submitted && f['dni'].errors"
+                (blur)="consultarDni()"
+              >
+              <button type="button" class="btn btn-search" (click)="consultarDni()" [disabled]="isLoadingDni">
+                <i class="fas fa-search" *ngIf="!isLoadingDni"></i>
+                <i class="fas fa-spinner fa-spin" *ngIf="isLoadingDni"></i>
+              </button>
+            </div>
+            <div class="invalid-feedback" *ngIf="submitted && f['dni'].errors && f['dni'].errors['pattern']">
+              El DNI debe tener 8 dígitos
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="nombres">Nombres (Autocompletado por DNI)</label>
+            <input 
+              type="text" 
+              id="nombres" 
+              formControlName="nombres"
+              placeholder="Se autocompleta al consultar DNI"
+              [class.is-invalid]="submitted && f['nombres'].errors"
+            >
+          </div>
+          
+          <div class="form-group">
+            <label for="apellidos">Apellidos (Autocompletado por DNI)</label>
+            <input 
+              type="text" 
+              id="apellidos" 
+              formControlName="apellidos"
+              placeholder="Se autocompleta al consultar DNI"
+              [class.is-invalid]="submitted && f['apellidos'].errors"
+            >
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
             <label for="rol">Rol</label>
             <select 
               id="rol" 
@@ -72,7 +123,6 @@
               <option value="">Seleccionar rol</option>
               <option value="Administrador">Administrador</option>
               <option value="Recepcionista">Recepcionista</option>
-              <option value="Empleado">Empleado</option>
             </select>
             <div class="invalid-feedback" *ngIf="submitted && f['rol'].errors && f['rol'].errors['required']">
               El rol es requerido

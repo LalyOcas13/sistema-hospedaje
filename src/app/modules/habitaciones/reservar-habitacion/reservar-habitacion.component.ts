@@ -1,10 +1,11 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { FormBuilder, FormGroup, Validators, ValidatorFn, AbstractControl } from '@angular/forms';
 import { HabitacionesService, Habitacion } from '../services/habitaciones.service';
 import { ClientesService, Cliente, CrearClienteRequest } from '../../../clientes/services/clientes.service';
 import { ReservasService, CrearReservaRequest } from '../../reservas/services/reservas.service';
 import { MensajeFlotanteService } from '../../../shared/mensaje-flotante/mensaje-flotante.service';
+import { ComprobanteService } from '../../../facturacion/services/comprobante.service';
 
 interface HabitacionFrontend {
   id: number;
@@ -33,6 +34,12 @@ export class ReservarHabitacionComponent implements OnInit {
   // Propiedades para el debounce
   private debounceTimer: any = null;
   buscandoCliente: boolean = false;
+  mostrarModalClientes: boolean = false;
+  listaClientes: any[] = [];
+
+  // Propiedades para el tipo de comprobante
+  tipoComprobante: string = 'boleta';
+  rucCliente: string = '';
 
   constructor(
     private route: ActivatedRoute,
@@ -41,22 +48,25 @@ export class ReservarHabitacionComponent implements OnInit {
     private habitacionesService: HabitacionesService,
     private clientesService: ClientesService,
     private reservasService: ReservasService,
-    private mensajeFlotanteService: MensajeFlotanteService
+    private mensajeFlotanteService: MensajeFlotanteService,
+    private comprobanteService: ComprobanteService
   ) {
     // Establecer fecha mínima como hoy
     const hoy = new Date();
     this.fechaMinima = hoy.toISOString().split('T')[0];
     
     this.reservaForm = this.fb.group({
-      identificacion: ['', Validators.required],
+      codigoCliente: [''],
+      identificacion: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(8), Validators.pattern('^[0-9]{8}$')]],
       nombreCliente: ['', Validators.required],
       telefono: [''],
       acompanante: [''],
       tipoRegistro: ['hospedar', Validators.required],
       tiempo: [30, [Validators.required, Validators.min(1)]],
       fecha: [this.getTodayDate(), Validators.required],
-      horaEntrada: ['', Validators.required],
-      horaSalida: ['', Validators.required],
+      fechaSalida: [''],
+      horaEntrada: [this.getCurrentTime(), Validators.required],
+      horaSalida: [''],
       descuento: [0, [Validators.min(0), Validators.max(100)]],
       estadoReserva: ['Pendiente', Validators.required]
     });
@@ -65,11 +75,63 @@ export class ReservarHabitacionComponent implements OnInit {
   ngOnInit(): void {
     this.idHabitacion = Number(this.route.snapshot.paramMap.get('id'));
     this.cargarHabitacion();
+
+    // Escuchar cambios en campos para calcular fecha/hora de salida automáticamente
+    this.reservaForm.get('tipoRegistro')?.valueChanges.subscribe(() => this.calcularFechaHoraSalida());
+    this.reservaForm.get('fecha')?.valueChanges.subscribe(() => this.calcularFechaHoraSalida());
+    this.reservaForm.get('horaEntrada')?.valueChanges.subscribe(() => this.calcularFechaHoraSalida());
+    this.reservaForm.get('tiempo')?.valueChanges.subscribe((value) => {
+      // Convertir a número si es string
+      if (typeof value === 'string') {
+        this.reservaForm.get('tiempo')?.setValue(Number(value), { emitEvent: false });
+      }
+      this.calcularFechaHoraSalida();
+    });
+
+    // Calcular fecha/hora de salida inicial
+    setTimeout(() => this.calcularFechaHoraSalida(), 100);
   }
 
   getTodayDate(): string {
     const today = new Date();
-    return today.toISOString().split('T')[0];
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  getCurrentTime(): string {
+    const now = new Date();
+    const hours = String(now.getHours()).padStart(2, '0');
+    const minutes = String(now.getMinutes()).padStart(2, '0');
+    return `${hours}:${minutes}`;
+  }
+
+  // Validador personalizado para verificar que horaSalida > horaEntrada
+  private horaSalidaMayorValidator(): ValidatorFn {
+    return (control: AbstractControl): { [key: string]: any } | null => {
+      const form = control.parent;
+      if (!form) return null;
+
+      const horaEntrada = form.get('horaEntrada')?.value;
+      const horaSalida = form.get('horaSalida')?.value;
+
+      if (!horaEntrada || !horaSalida) return null;
+
+      const entradaMinutos = this.convertirHoraAMinutos(horaEntrada);
+      const salidaMinutos = this.convertirHoraAMinutos(horaSalida);
+
+      if (salidaMinutos <= entradaMinutos) {
+        return { horaSalidaInvalida: true };
+      }
+
+      return null;
+    };
+  }
+
+  private convertirHoraAMinutos(hora: string): number {
+    const [horas, minutos] = hora.split(':').map(Number);
+    return horas * 60 + minutos;
   }
 
   // Método para buscar cliente por DNI y autocompletar formulario
@@ -100,6 +162,7 @@ export class ReservarHabitacionComponent implements OnInit {
             
             // Autocompletar formulario con datos del cliente
             this.reservaForm.patchValue({
+              codigoCliente: cliente.codigo || '',
               nombreCliente: cliente.nombres_apellidos,
               telefono: cliente.telefono || '',
               acompanante: cliente.acompanante || ''
@@ -115,6 +178,74 @@ export class ReservarHabitacionComponent implements OnInit {
         }
       });
     }, 800); // Esperar 800ms después de que el usuario deje de escribir
+  }
+
+  onCodigoClienteChange(): void {
+    const codigo = this.reservaForm.get('codigoCliente')?.value?.toUpperCase();
+
+    if (this.debounceTimer) {
+      clearTimeout(this.debounceTimer);
+    }
+
+    if (codigo && codigo.length >= 4) {
+      this.buscandoCliente = true;
+      this.debounceTimer = setTimeout(() => {
+        this.clientesService.getClientes().subscribe({
+          next: (clientes) => {
+            const cliente = clientes.find(c => (c.codigo || '').toUpperCase() === codigo);
+            if (cliente) {
+              this.reservaForm.patchValue({
+                identificacion: cliente.nro_documento,
+                nombreCliente: cliente.nombres_apellidos,
+                telefono: cliente.telefono || '',
+                acompanante: cliente.acompanante || ''
+              });
+              this.mostrarMensajeClienteEncontrado(cliente.nombres_apellidos);
+            }
+            this.buscandoCliente = false;
+          },
+          error: (err) => {
+            console.error('Error al buscar cliente por código:', err);
+            this.buscandoCliente = false;
+          }
+        });
+      }, 500);
+    }
+  }
+
+  calcularFechaHoraSalida(): void {
+    const tipoRegistro = this.reservaForm.get('tipoRegistro')?.value;
+    const fecha = this.reservaForm.get('fecha')?.value;
+    const horaEntrada = this.reservaForm.get('horaEntrada')?.value;
+    const tiempo = this.reservaForm.get('tiempo')?.value;
+
+    if (!fecha || !horaEntrada || !tiempo) return;
+
+    const fechaEntrada = new Date(`${fecha}T${horaEntrada}`);
+    let fechaSalida: Date;
+    let horaSalida: string;
+
+    if (tipoRegistro === 'reservar') {
+      // Para reservar: tiempo = días, mantener la misma hora
+      const [year, month, day] = fecha.split('-').map(Number);
+      fechaSalida = new Date(year, month - 1, day);
+      fechaSalida.setDate(fechaSalida.getDate() + Number(tiempo));
+      horaSalida = horaEntrada; // Mantener la misma hora de entrada
+    } else {
+      // Para hospedar: tiempo = minutos
+      fechaSalida = new Date(fechaEntrada);
+      fechaSalida.setMinutes(fechaSalida.getMinutes() + tiempo);
+      horaSalida = fechaSalida.toTimeString().split(' ')[0].substring(0, 5);
+    }
+
+    // Actualizar fecha y hora de salida
+    const year = fechaSalida.getFullYear();
+    const month = String(fechaSalida.getMonth() + 1).padStart(2, '0');
+    const day = String(fechaSalida.getDate()).padStart(2, '0');
+    this.reservaForm.patchValue({
+      fechaSalida: `${year}-${month}-${day}`,
+      horaSalida: horaSalida
+    });
   }
 
   private mostrarMensajeClienteEncontrado(nombreCliente: string): void {
@@ -173,8 +304,8 @@ export class ReservarHabitacionComponent implements OnInit {
           precio: habitacion.precio,
           estado: habitacion.estado.toLowerCase() as 'disponible' | 'ocupada' | 'reservada',
           descripcion: habitacion.descripcion,
-          capacidad: this.getCapacidadPorTipo(habitacion.tipo_habitacion),
-          piso: Math.floor(habitacion.id_habitacion / 100) || 1
+          capacidad: habitacion.capacidad || this.getCapacidadPorTipo(habitacion.tipo_habitacion),
+          piso: habitacion.piso || Math.floor(habitacion.id_habitacion / 100) || 1
         };
       },
       error: (err) => {
@@ -185,80 +316,37 @@ export class ReservarHabitacionComponent implements OnInit {
   }
 
   private cargarHabitacionSimulada(): void {
-    const habitacionesSimuladas = [
-      {
-        id: 101,
-        numero: '101',
-        tipo: 'Individual',
-        precio: 50,
-        estado: 'disponible' as const,
-        descripcion: 'Habitación individual con vista a la calle',
-        capacidad: 1,
-        piso: 1
+    // Cargar datos reales del localStorage en lugar de usar datos simulados
+    this.habitacionesService.getHabitaciones().subscribe({
+      next: (habitaciones) => {
+        const habitacionEncontrada = habitaciones.find(h => h.id_habitacion === this.idHabitacion);
+        if (habitacionEncontrada) {
+          this.habitacion = {
+            id: habitacionEncontrada.id_habitacion,
+            numero: habitacionEncontrada.numero,
+            tipo: habitacionEncontrada.tipo_habitacion,
+            precio: habitacionEncontrada.precio,
+            estado: habitacionEncontrada.estado.toLowerCase() as 'disponible' | 'ocupada' | 'reservada',
+            descripcion: habitacionEncontrada.descripcion || '',
+            capacidad: habitacionEncontrada.capacidad || 2,
+            piso: habitacionEncontrada.piso || 1
+          };
+        } else {
+          this.mensajeFlotanteService.mostrarError(
+            'Habitación no encontrada',
+            'Error'
+          );
+          this.router.navigate(['/habitaciones']);
+        }
       },
-      {
-        id: 102,
-        numero: '102',
-        tipo: 'Doble',
-        precio: 80,
-        estado: 'disponible' as const,
-        descripcion: 'Habitación doble con cama matrimonial',
-        capacidad: 2,
-        piso: 1
-      },
-      {
-        id: 103,
-        numero: '103',
-        tipo: 'Matrimonial',
-        precio: 120,
-        estado: 'ocupada' as const,
-        descripcion: 'Habitación matrimonial con balcón',
-        capacidad: 2,
-        piso: 1
-      },
-      {
-        id: 201,
-        numero: '201',
-        tipo: 'Doble',
-        precio: 90,
-        estado: 'disponible' as const,
-        descripcion: 'Habitación doble en segundo piso',
-        capacidad: 2,
-        piso: 2
-      },
-      {
-        id: 202,
-        numero: '202',
-        tipo: 'Individual',
-        precio: 55,
-        estado: 'disponible' as const,
-        descripcion: 'Habitación individual tranquila',
-        capacidad: 1,
-        piso: 2
-      },
-      {
-        id: 301,
-        numero: '301',
-        tipo: 'Matrimonial',
-        precio: 150,
-        estado: 'reservada' as const,
-        descripcion: 'Suite presidencial con jacuzzi',
-        capacidad: 2,
-        piso: 3
+      error: (err) => {
+        this.mensajeFlotanteService.mostrarError(
+          'Error al cargar la habitación',
+          'Error'
+        );
+        this.router.navigate(['/habitaciones']);
       }
-    ];
-
-    const habitacionEncontrada = habitacionesSimuladas.find(h => h.id === this.idHabitacion);
-    
-    if (habitacionEncontrada) {
-      this.habitacion = habitacionEncontrada;
-    } else {
-      this.mensajeFlotanteService.mostrarError(
-        'Habitación no encontrada',
-        'Error'
-      );
-      this.router.navigate(['/habitaciones']);
-    }
+    });
   }
 
   calcularTotalConDescuento(): number {
@@ -271,7 +359,7 @@ export class ReservarHabitacionComponent implements OnInit {
     
     // Calcular subtotal según el tipo de registro
     let subtotal: number;
-    if (tipoRegistro === 'reserva') {
+    if (tipoRegistro === 'reservar') {
       subtotal = precio * tiempo; // Precio × días (24h cada día)
     } else {
       // Para hospedar: precio por hora, pero tiempo está en minutos
@@ -286,12 +374,12 @@ export class ReservarHabitacionComponent implements OnInit {
 
   getSubtotal(): number {
     if (!this.habitacion) return 0;
-    
+
     const precio = this.habitacion.precio;
     const tiempo = this.reservaForm.get('tiempo')?.value || 1;
     const tipoRegistro = this.reservaForm.get('tipoRegistro')?.value;
-    
-    if (tipoRegistro === 'reserva') {
+
+    if (tipoRegistro === 'reservar') {
       return precio * tiempo; // Precio × días (24h cada día)
     } else {
       // Para hospedar: precio por hora, pero tiempo está en minutos
@@ -316,28 +404,28 @@ export class ReservarHabitacionComponent implements OnInit {
   // Métodos dinámicos para el campo tiempo
   getTiempoLabel(): string {
     const tipoRegistro = this.reservaForm.get('tipoRegistro')?.value;
-    return tipoRegistro === 'reserva' ? 'Número de Días:' : 'Tiempo (minutos):';
+    return tipoRegistro === 'reservar' ? 'Número de Días:' : 'Tiempo (minutos):';
   }
 
   getTiempoPlaceholder(): string {
     const tipoRegistro = this.reservaForm.get('tipoRegistro')?.value;
-    return tipoRegistro === 'reserva' ? '1' : '30';
+    return tipoRegistro === 'reservar' ? '1' : '30';
   }
 
   getTiempoStep(): number {
     const tipoRegistro = this.reservaForm.get('tipoRegistro')?.value;
-    return tipoRegistro === 'reserva' ? 1 : 30;
+    return tipoRegistro === 'reservar' ? 1 : 30;
   }
 
   getTiempoMin(): number {
     const tipoRegistro = this.reservaForm.get('tipoRegistro')?.value;
-    return tipoRegistro === 'reserva' ? 1 : 30;
+    return tipoRegistro === 'reservar' ? 1 : 30;
   }
 
   getTiempoAyuda(): string {
     const tipoRegistro = this.reservaForm.get('tipoRegistro')?.value;
-    return tipoRegistro === 'reserva' 
-      ? 'Ej: 2 para 2 días (48 horas)' 
+    return tipoRegistro === 'reservar'
+      ? 'Ej: 2 para 2 días (48 horas)'
       : 'Ej: 60 para 1 hora / 120 para 2 horas';
   }
 
@@ -345,11 +433,11 @@ export class ReservarHabitacionComponent implements OnInit {
   onTipoRegistroChange(): void {
     const tipoRegistro = this.reservaForm.get('tipoRegistro')?.value;
     const tiempoControl = this.reservaForm.get('tiempo');
-    
-    if (tipoRegistro === 'reserva') {
-      tiempoControl?.setValue(1); // 1 día por defecto para reservas
+
+    if (tipoRegistro === 'reservar') {
+      tiempoControl?.setValue(1, { emitEvent: false }); // 1 día por defecto para reservas
     } else {
-      tiempoControl?.setValue(30); // 30 minutos por defecto para hospedar
+      tiempoControl?.setValue(30, { emitEvent: false }); // 30 minutos por defecto para hospedar
     }
   }
 
@@ -360,14 +448,42 @@ export class ReservarHabitacionComponent implements OnInit {
       return;
     }
 
+    // Verificar disponibilidad de la habitación en las fechas seleccionadas
+    const fecha = this.reservaForm.get('fecha')?.value;
+    const horaEntrada = this.reservaForm.get('horaEntrada')?.value;
+    const horaSalida = this.reservaForm.get('horaSalida')?.value;
+
+    this.reservasService.verificarDisponibilidad(this.idHabitacion, fecha, horaEntrada, horaSalida).subscribe({
+      next: (disponible) => {
+        if (!disponible) {
+          this.mensajeFlotanteService.mostrarError(
+            'La habitación ya está reservada en el horario seleccionado. Por favor, elija otro horario.',
+            'Habitación No Disponible'
+          );
+          return;
+        }
+
+        // Si está disponible, proceder a buscar o crear el cliente
+        this.procesarClienteYReserva();
+      },
+      error: (err) => {
+        this.mensajeFlotanteService.mostrarError(
+          'Error al verificar disponibilidad',
+          'Error'
+        );
+      }
+    });
+  }
+
+  private procesarClienteYReserva(): void {
     // Primero buscar o crear el cliente
     const documento = this.reservaForm.get('identificacion')?.value;
     const nombreCliente = this.reservaForm.get('nombreCliente')?.value;
-    
+
     this.clientesService.buscarClientePorDocumento(documento).subscribe({
       next: (clientes) => {
         let cliente: Cliente;
-        
+
         if (clientes.length > 0) {
           // Cliente existe
           cliente = clientes[0];
@@ -380,7 +496,7 @@ export class ReservarHabitacionComponent implements OnInit {
             nombres_apellidos: nombreCliente,
             telefono: this.reservaForm.get('telefono')?.value || ''
           };
-          
+
           this.clientesService.crearCliente(nuevoCliente).subscribe({
             next: (clienteCreado) => {
               this.crearReservaConCliente(clienteCreado.id_cliente);
@@ -408,9 +524,11 @@ export class ReservarHabitacionComponent implements OnInit {
       id_habitacion: this.idHabitacion,
       id_cliente: idCliente,
       fecha: this.reservaForm.get('fecha')?.value,
+      fecha_salida: this.reservaForm.get('fechaSalida')?.value,
       hora_entrada: this.reservaForm.get('horaEntrada')?.value,
       hora_salida: this.reservaForm.get('horaSalida')?.value,
       tiempo: this.reservaForm.get('tiempo')?.value.toString(),
+      tipo_registro: this.reservaForm.get('tipoRegistro')?.value,
       descuento: this.reservaForm.get('descuento')?.value || 0,
       total: this.calcularTotalConDescuento(),
       total_descuento: this.getMontoDescuento(),
@@ -419,22 +537,37 @@ export class ReservarHabitacionComponent implements OnInit {
 
     this.reservasService.crearReserva(reservaData).subscribe({
       next: (reservaCreada) => {
-        // Actualizar estado de la habitación a Ocupado
-        this.habitacionesService.actualizarEstado(this.idHabitacion, 'Ocupado').subscribe({
-          next: () => {
-            this.mensajeFlotanteService.mostrarInfo(
-              '¡Reserva registrada exitosamente!',
-              'Reserva Exitosa'
-            );
-            this.router.navigate(['/habitaciones']);
+        // El LocalStorageService ya actualiza el estado de la habitación automáticamente
+        // según el estado de la reserva (Pendiente → Reservada, Pagado → Ocupado)
+
+        // Enviar datos al servicio de comprobante
+        const datosComprobante = {
+          reserva: reservaCreada,
+          habitacion: this.habitacion,
+          cliente: {
+            nro_documento: this.reservaForm.get('identificacion')?.value,
+            nombres_apellidos: this.reservaForm.get('nombreCliente')?.value,
+            telefono: this.reservaForm.get('telefono')?.value
           },
-          error: (err) => {
-              this.mensajeFlotanteService.mostrarAdvertencia(
-              'Reserva creada pero hubo un error al actualizar el estado de la habitación',
-              'Advertencia'
-            );
-          }
-        });
+          total: this.calcularTotalConDescuento(),
+          descuento: this.getMontoDescuento(),
+          fecha: this.reservaForm.get('fecha')?.value,
+          horaEntrada: this.reservaForm.get('horaEntrada')?.value,
+          horaSalida: this.reservaForm.get('horaSalida')?.value,
+          tiempo: this.reservaForm.get('tiempo')?.value.toString(),
+          tipoComprobante: this.tipoComprobante,
+          rucIngresado: this.rucCliente
+        };
+        console.log('📤 Enviando datos al servicio de comprobante:', datosComprobante);
+        console.log('📤 tipoComprobante:', this.tipoComprobante);
+        console.log('📤 rucCliente:', this.rucCliente);
+        this.comprobanteService.setDatosComprobante(datosComprobante);
+
+        this.mensajeFlotanteService.mostrarInfo(
+          '¡Reserva registrada exitosamente!',
+          'Reserva Exitosa'
+        );
+        this.router.navigate(['/habitaciones/detalle-reserva', this.idHabitacion]);
       },
       error: (err) => {
         this.mensajeFlotanteService.mostrarError(
@@ -455,5 +588,39 @@ export class ReservarHabitacionComponent implements OnInit {
 
   volver(): void {
     this.router.navigate(['/habitaciones']);
+  }
+
+  mostrarListaClientes(): void {
+    this.clientesService.getClientes().subscribe({
+      next: (clientes) => {
+        // Ordenar por código
+        this.listaClientes = clientes.sort((a, b) => {
+          const codigoA = a.codigo || '';
+          const codigoB = b.codigo || '';
+          return codigoA.localeCompare(codigoB);
+        });
+        this.mostrarModalClientes = true;
+      },
+      error: (err) => {
+        this.mensajeFlotanteService.mostrarError(
+          'Error al cargar la lista de clientes',
+          'Error'
+        );
+      }
+    });
+  }
+
+  seleccionarCliente(cliente: any): void {
+    this.reservaForm.patchValue({
+      identificacion: cliente.nro_documento,
+      nombreCliente: cliente.nombres_apellidos,
+      telefono: cliente.telefono || '',
+      acompanante: cliente.acompanante || ''
+    });
+    this.mostrarModalClientes = false;
+  }
+
+  cerrarModalClientes(): void {
+    this.mostrarModalClientes = false;
   }
 }

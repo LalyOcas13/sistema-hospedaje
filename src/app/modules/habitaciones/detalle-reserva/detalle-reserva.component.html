@@ -20,6 +20,10 @@
     <i class="fas fa-exclamation-triangle"></i>
     <p>{{ error }}</p>
     <button class="btn-reintentar" (click)="cargarDatos()">Reintentar</button>
+    <button class="btn-liberar" (click)="liberarHabitacion()" *ngIf="error.includes('no tiene una reserva activa')">
+      <i class="fas fa-unlock"></i>
+      Liberar Habitación
+    </button>
   </div>
 
   <!-- Contenido principal -->
@@ -39,7 +43,7 @@
         </div>
         <div class="info-item">
           <label>Precio:</label>
-          <span class="valor">${{ habitacion.precio }}/hora</span>
+          <span class="valor">${{ habitacion.precio }}/noche</span>
         </div>
         <div class="info-item">
           <label>Capacidad:</label>
@@ -47,11 +51,11 @@
         </div>
         <div class="info-item">
           <label>Piso:</label>
-          <span class="valor">Piso {{ habitacion.piso }}</span>
+          <span class="valor">{{ habitacion.piso }}</span>
         </div>
         <div class="info-item">
           <label>Estado:</label>
-          <span class="badge estado-ocupada">{{ habitacion.estado.toUpperCase() }}</span>
+          <span class="badge estado-ocupada">{{ habitacion.estado.charAt(0).toUpperCase() + habitacion.estado.slice(1) }}</span>
         </div>
         <div class="info-item full-width" *ngIf="habitacion.descripcion">
           <label>Descripción:</label>
@@ -128,19 +132,19 @@
         </div>
         <div class="info-item">
           <label>Tiempo:</label>
-          <span class="valor">{{ reserva.tiempo }} minutos</span>
+          <span class="valor">{{ reserva.tiempo }} {{ reserva.tipo_registro === 'reservar' ? 'día(s)' : 'minutos' }}</span>
         </div>
         <div class="info-item">
           <label>Subtotal:</label>
-          <span class="valor">${{ reserva.total + (reserva.total_descuento || 0) }}</span>
+          <span class="valor">${{ (reserva.total + (reserva.total_descuento || 0)) | number:'1.2-2' }}</span>
         </div>
         <div class="info-item" *ngIf="reserva.total_descuento && reserva.total_descuento > 0">
           <label>Descuento:</label>
-          <span class="valor descuento">-${{ reserva.total_descuento }}</span>
+          <span class="valor descuento">-${{ reserva.total_descuento | number:'1.2-2' }}</span>
         </div>
         <div class="info-item">
           <label>Total:</label>
-          <span class="valor total">${{ reserva.total }}</span>
+          <span class="valor total">${{ reserva.total | number:'1.2-2' }}</span>
         </div>
       </div>
     </div>
@@ -155,6 +159,7 @@
               <tr>
                 <th>Fecha</th>
                 <th>Productos</th>
+                <th>Cantidad</th>
                 <th>Total</th>
                 <th>Estado</th>
               </tr>
@@ -162,7 +167,8 @@
             <tbody>
               <tr *ngFor="let compra of comprasCliente">
                 <td>{{ compra.fecha }}</td>
-                <td>{{ compra.productos.join(', ') }}</td>
+                <td>{{ formatearProductos(compra) }}</td>
+                <td>{{ obtenerCantidadesTexto(compra) }}</td>
                 <td>${{ compra.total | number:'1.2-2' }}</td>
                 <td>
                   <span class="badge" [class.estado-pagado]="compra.estado === 'pagado'">
@@ -194,8 +200,20 @@
     <div class="seccion acciones">
       <h2><i class="fas fa-cogs"></i> Acciones</h2>
       <div class="acciones-grid">
-        <button class="btn btn-finalizar" 
-                (click)="finalizarReserva()" 
+        <button class="btn btn-modificar"
+                (click)="abrirModalEditar()"
+                *ngIf="reserva.estado === 'Pendiente'">
+          <i class="fas fa-edit"></i>
+          Modificar Reserva
+        </button>
+        <button class="btn btn-pagar"
+                (click)="abrirModalPago()"
+                *ngIf="reserva.estado === 'Pendiente'">
+          <i class="fas fa-credit-card"></i>
+          Pagar Reserva
+        </button>
+        <button class="btn btn-finalizar"
+                (click)="finalizarReserva()"
                 *ngIf="reserva.estado === 'Pagado' || reserva.estado === 'Pendiente'">
           <i class="fas fa-stop-circle"></i>
           Finalizar Reserva
@@ -208,9 +226,9 @@
           </select>
           <div class="ruc-input-container" *ngIf="tipoComprobante === 'factura'">
             <label>RUC:</label>
-            <input 
-              type="text" 
-              [(ngModel)]="rucIngresado" 
+            <input
+              type="text"
+              [(ngModel)]="rucIngresado"
               placeholder="Ingrese RUC (11 dígitos)"
               maxlength="11"
               class="input-ruc"
@@ -220,6 +238,119 @@
             <i class="fas fa-print"></i>
             Imprimir Comprobante
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal de Pago -->
+    <div class="modal-overlay" *ngIf="mostrarModalPago" (click)="cerrarModalPago()">
+      <div class="modal-container" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h2>Registrar Pago</h2>
+          <button class="close-button" (click)="cerrarModalPago()">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+        <div class="modal-content">
+          <div class="pago-info">
+            <div class="info-row">
+              <label>Cliente:</label>
+              <span>{{ reserva.cliente.nombres_apellidos }}</span>
+            </div>
+            <div class="info-row">
+              <label>Habitación:</label>
+              <span>{{ habitacion.numero }} - {{ habitacion.tipo }}</span>
+            </div>
+            <div class="info-row total">
+              <label>Total a Pagar:</label>
+              <span class="monto">${{ montoPagado | number:'1.2-2' }}</span>
+            </div>
+          </div>
+          <div class="metodos-pago">
+            <label>Método de Pago:</label>
+            <div class="opciones-pago">
+              <button class="opcion-pago"
+                      [class.selected]="metodoPago === 'efectivo'"
+                      (click)="metodoPago = 'efectivo'">
+                <i class="fas fa-money-bill-wave"></i>
+                Efectivo
+              </button>
+              <button class="opcion-pago"
+                      [class.selected]="metodoPago === 'tarjeta'"
+                      (click)="metodoPago = 'tarjeta'">
+                <i class="fas fa-credit-card"></i>
+                Tarjeta
+              </button>
+              <button class="opcion-pago"
+                      [class.selected]="metodoPago === 'yape'"
+                      (click)="metodoPago = 'yape'">
+                <i class="fas fa-mobile-alt"></i>
+                Yape
+              </button>
+              <button class="opcion-pago"
+                      [class.selected]="metodoPago === 'plin'"
+                      (click)="metodoPago = 'plin'">
+                <i class="fas fa-mobile-alt"></i>
+                Plin
+              </button>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn-cancelar" (click)="cerrarModalPago()">
+              <i class="fas fa-times"></i>
+              Cancelar
+            </button>
+            <button class="btn btn-confirmar" (click)="procesarPago()">
+              <i class="fas fa-check"></i>
+              Confirmar Pago
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal de Editar Reserva -->
+    <div class="modal-overlay" *ngIf="mostrarModalEditar" (click)="cerrarModalEditar()">
+      <div class="modal-container" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <h2>Modificar Reserva</h2>
+          <button class="close-button" (click)="cerrarModalEditar()">
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+        <div class="modal-content">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Fecha:</label>
+              <input type="date" [(ngModel)]="reservaEditada.fecha" [min]="fechaMinima">
+            </div>
+            <div class="form-group">
+              <label>Hora Entrada:</label>
+              <input type="time" [(ngModel)]="reservaEditada.hora_entrada">
+            </div>
+            <div class="form-group">
+              <label>Hora Salida:</label>
+              <input type="time" [(ngModel)]="reservaEditada.hora_salida">
+            </div>
+            <div class="form-group">
+              <label>Tiempo (minutos):</label>
+              <input type="number" [(ngModel)]="reservaEditada.tiempo" min="1">
+            </div>
+            <div class="form-group">
+              <label>Descuento (%):</label>
+              <input type="number" [(ngModel)]="reservaEditada.descuento" min="0" max="100" step="0.1">
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button class="btn btn-cancelar" (click)="cerrarModalEditar()">
+              <i class="fas fa-times"></i>
+              Cancelar
+            </button>
+            <button class="btn btn-confirmar" (click)="guardarModificacion()">
+              <i class="fas fa-save"></i>
+              Guardar Cambios
+            </button>
+          </div>
         </div>
       </div>
     </div>

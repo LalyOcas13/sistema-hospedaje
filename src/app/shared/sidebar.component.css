@@ -183,6 +183,7 @@
   font-weight: 500;
   color: #ecf0f1;
   text-decoration: none;
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .nav-content {
@@ -216,6 +217,17 @@
 .main-nav li.active a {
   background: rgba(255, 255, 255, 0.2);
   border-left: 4px solid #3498db;
+}
+
+/* Items deshabilitados por rol */
+.main-nav a.disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.main-nav a.disabled:hover {
+  background: transparent;
 }
 
 .arrow-icon {

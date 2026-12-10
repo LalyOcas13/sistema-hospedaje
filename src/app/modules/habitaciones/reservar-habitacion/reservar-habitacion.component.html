@@ -29,19 +29,44 @@
           <h4>Datos del Cliente</h4>
           <div class="form-row">
             <div class="form-group">
-              <label for="identificacion">Identificación:</label>
+              <label for="codigoCliente">Código Cliente:</label>
               <div class="input-with-indicator">
-                <input 
-                  type="text" 
-                  id="identificacion" 
-                  formControlName="identificacion" 
-                  placeholder="Ingrese su DNI o pasaporte"
+                <input
+                  type="text"
+                  id="codigoCliente"
+                  formControlName="codigoCliente"
+                  placeholder="C001, C002..."
+                  maxlength="5"
+                  (input)="onCodigoClienteChange()"
+                  [class.is-invalid]="reservaForm.get('codigoCliente')?.touched && reservaForm.get('codigoCliente')?.errors"
+                >
+                <button type="button" class="btn-select-client" (click)="mostrarListaClientes()" title="Seleccionar cliente de la lista">
+                  <i class="fas fa-users"></i>
+                </button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="identificacion">Identificación (DNI):</label>
+              <div class="input-with-indicator">
+                <input
+                  type="text"
+                  id="identificacion"
+                  formControlName="identificacion"
+                  placeholder="Ingrese su DNI (8 dígitos)"
+                  maxlength="8"
                   (input)="onIdentificacionChange()"
+                  [class.is-invalid]="reservaForm.get('identificacion')?.touched && reservaForm.get('identificacion')?.errors"
                   required
                 >
                 <div class="search-indicator" *ngIf="buscandoCliente">
                   <i class="fas fa-spinner fa-spin"></i>
                 </div>
+              </div>
+              <div class="invalid-feedback" *ngIf="reservaForm.get('identificacion')?.touched && reservaForm.get('identificacion')?.errors?.['required']">
+                El DNI es requerido
+              </div>
+              <div class="invalid-feedback" *ngIf="reservaForm.get('identificacion')?.touched && reservaForm.get('identificacion')?.errors?.['pattern']">
+                El DNI debe tener exactamente 8 dígitos numéricos
               </div>
             </div>
             <div class="form-group">
@@ -85,7 +110,7 @@
               <label for="tipoRegistro">Tipo de Registro:</label>
               <select id="tipoRegistro" formControlName="tipoRegistro" (change)="onTipoRegistroChange()">
                 <option value="hospedar">Hospedar</option>
-                <option value="reserva">Reserva</option>
+                <option value="reservar">Reservar</option>
               </select>
             </div>
             <div class="form-group">
@@ -123,10 +148,20 @@
             </div>
             <div class="form-group">
               <label for="horaSalida">Hora de Salida:</label>
-              <input 
-                type="time" 
-                id="horaSalida" 
+              <input
+                type="time"
+                id="horaSalida"
                 formControlName="horaSalida"
+                readonly
+              >
+            </div>
+            <div class="form-group">
+              <label for="fechaSalida">Fecha de Salida:</label>
+              <input
+                type="date"
+                id="fechaSalida"
+                formControlName="fechaSalida"
+                readonly
               >
             </div>
           </div>
@@ -152,35 +187,56 @@
         </div>
 
         <!-- Resumen del pago -->
-        <div class="resumen-pago">
+        <div class="resumen-pago" *ngIf="reservaForm.get('horaEntrada')?.value && reservaForm.get('horaSalida')?.value && reservaForm.get('fecha')?.value">
           <h4>Resumen del Pago</h4>
-          <div class="pago-item">
-            <span>Subtotal:</span>
-            <span>${{ getSubtotal() | number:'1.2-2' }}</span>
-          </div>
-          <div class="pago-item" *ngIf="getDescuentoPorcentaje() > 0">
-            <span>Descuento ({{ getDescuentoPorcentaje() }}%):</span>
-            <span>-${{ getMontoDescuento() | number:'1.2-2' }}</span>
-          </div>
-          <div class="pago-item total">
-            <span>Total a Pagar:</span>
-            <span>${{ calcularTotalConDescuento() | number:'1.2-2' }}</span>
+          <div class="total-display">
+            <span class="total-label">Total a Pagar:</span>
+            <span class="total-valor">${{ calcularTotalConDescuento() | number:'1.2-2' }}</span>
           </div>
         </div>
 
-     
         <!-- Botones de acción -->
         <div class="form-actions">
           <button type="button" class="btn-cancelar" (click)="volver()">
             Cancelar
           </button>
-          <button type="submit" class="btn-guardar" [disabled]="reservaForm.invalid">
+          <button type="button" class="btn-guardar" (click)="guardarReserva()">
             Registrar Reserva
           </button>
           
         </div>
 
       </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal para seleccionar cliente -->
+<div class="modal-overlay" *ngIf="mostrarModalClientes" (click)="cerrarModalClientes()">
+  <div class="modal-content clientes-modal" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <h3>Seleccionar Cliente</h3>
+      <button class="btn-close" (click)="cerrarModalClientes()">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="clientes-list">
+        <div class="cliente-item" *ngFor="let cliente of listaClientes" (click)="seleccionarCliente(cliente)">
+          <div class="cliente-info">
+            <span class="cliente-codigo"><strong>{{ cliente.codigo || '-' }}</strong></span>
+            <span class="cliente-nombre">{{ cliente.nombres_apellidos }}</span>
+            <span class="cliente-dni">{{ cliente.nro_documento }}</span>
+            <span class="cliente-telefono">{{ cliente.telefono || '-' }}</span>
+          </div>
+          <div class="cliente-action">
+            <i class="fas fa-check"></i>
+          </div>
+        </div>
+        <div class="no-clientes" *ngIf="listaClientes.length === 0">
+          No hay clientes registrados
+        </div>
+      </div>
     </div>
   </div>
 </div>

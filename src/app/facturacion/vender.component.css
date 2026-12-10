@@ -143,6 +143,34 @@
     margin: 0 0 20px 0;
 }
 
+.selector-clientes {
+    margin-bottom: 20px;
+}
+
+.selector-clientes label {
+    display: block;
+    font-weight: 600;
+    color: #6c757d;
+    margin-bottom: 8px;
+}
+
+.select-clientes {
+    width: 100%;
+    padding: 15px 20px;
+    border: 2px solid #e9ecef;
+    border-radius: 15px;
+    font-size: 16px;
+    background: white;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.select-clientes:focus {
+    outline: none;
+    border-color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
 .busqueda-input {
     display: flex;
     gap: 15px;
@@ -355,24 +383,126 @@
     transform: translateY(-2px);
 }
 
-.btn-scan {
-    background: linear-gradient(135deg, #17a2b8, #138496);
-    color: white;
-    padding: 15px 25px;
-    border: none;
+/* Selector rápido de productos */
+.selector-productos {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: linear-gradient(135deg, rgba(102, 126, 234, 0.08), rgba(118, 75, 162, 0.05));
+    border: 1px solid rgba(102, 126, 234, 0.2);
     border-radius: 15px;
+    padding: 18px 20px;
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.08);
+}
+
+.selector-productos label {
+    font-weight: 700;
+    color: #4a5568;
     font-size: 14px;
+    letter-spacing: 0.3px;
+}
+
+.selector-productos label i {
+    color: #667eea;
+    margin-right: 8px;
+}
+
+.select-productos {
+    width: 100%;
+    padding: 14px 45px 14px 18px;
+    border: 2px solid rgba(102, 126, 234, 0.3);
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: 500;
+    color: #2d3748;
+    background-color: #ffffff;
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667eea' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+    background-repeat: no-repeat;
+    background-position: right 15px center;
+    background-size: 20px;
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.08);
+}
+
+.select-productos:hover {
+    border-color: #667eea;
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.2);
+    transform: translateY(-1px);
+}
+
+.select-productos:focus {
+    outline: none;
+    border-color: #667eea;
+    box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.15);
+    transform: translateY(-1px);
+}
+
+.select-productos option {
+    padding: 12px;
+    font-size: 15px;
+    color: #2d3748;
+}
+
+/* Cantidad en tarjeta de confirmación */
+.cantidad-confirmar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+}
+
+.cantidad-confirmar label {
+    font-weight: 600;
+    color: #495057;
+    font-size: 14px;
+}
+
+.input-cantidad-selector {
+    width: 80px;
+    padding: 8px 12px;
+    border: 2px solid #e9ecef;
+    border-radius: 10px;
+    font-size: 15px;
+    text-align: center;
+    transition: all 0.3s ease;
+}
+
+.input-cantidad-selector:focus {
+    outline: none;
+    border-color: #28a745;
+    box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.1);
+}
+
+.subtotal-preview {
+    font-weight: 700;
+    color: #28a745;
+    font-size: 15px;
+}
+
+.btn-cancelar-seleccion {
+    background: linear-gradient(135deg, #dc3545, #bd2130);
+    color: white;
+    padding: 10px 20px;
+    border: none;
+    border-radius: 10px;
+    font-size: 13px;
     font-weight: 600;
     cursor: pointer;
     transition: all 0.3s ease;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     gap: 8px;
+    margin-left: 10px;
 }
 
-.btn-scan:hover {
+.btn-cancelar-seleccion:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 25px rgba(23, 162, 184, 0.3);
+    box-shadow: 0 6px 20px rgba(220, 53, 69, 0.3);
 }
 
 .producto-encontrado {

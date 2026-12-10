@@ -1,6 +1,7 @@
 import { Component, EventEmitter, Input, Output, OnInit } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { User } from '../models/user.model';
+import { ConsultaDniService } from '../../clientes/services/consulta-dni.service';
 
 @Component({
   selector: 'app-agregar-usuario',
@@ -17,8 +18,9 @@ export class AgregarUsuarioComponent implements OnInit {
   usuarioForm!: FormGroup;
   submitted: boolean = false;
   isLoading: boolean = false;
+  isLoadingDni: boolean = false;
 
-  constructor(private fb: FormBuilder) {}
+  constructor(private fb: FormBuilder, private consultaDniService: ConsultaDniService) {}
 
   ngOnInit(): void {
     console.log('AgregarUsuarioComponent inicializado, isVisible:', this.isVisible);
@@ -31,8 +33,11 @@ export class AgregarUsuarioComponent implements OnInit {
 
   private initializeForm(): void {
     this.usuarioForm = this.fb.group({
-      nombres: ['', [Validators.required]],
-      apellidos: ['', [Validators.required]],
+      nombre_usuario: ['', [Validators.required]],
+      password: ['', [Validators.required, Validators.minLength(6)]],
+      dni: ['', [Validators.pattern('^[0-9]{8}$')]],
+      nombres: [''],
+      apellidos: [''],
       email: ['', [Validators.required, Validators.email]],
       rol: ['', [Validators.required]],
       estado: ['Activo', [Validators.required]]
@@ -41,6 +46,35 @@ export class AgregarUsuarioComponent implements OnInit {
 
   get f() {
     return this.usuarioForm.controls;
+  }
+
+  consultarDni(): void {
+    const dni = this.usuarioForm.get('dni')?.value;
+
+    if (!dni || dni.length !== 8) {
+      return;
+    }
+
+    this.isLoadingDni = true;
+
+    this.consultaDniService.consultarDNI(dni).subscribe({
+      next: (datos) => {
+        if (datos.error) {
+          console.log('DNI no encontrado');
+        } else {
+          // Autocompletar el formulario con los datos del DNI
+          this.usuarioForm.patchValue({
+            nombres: datos.nombres,
+            apellidos: `${datos.apellido_paterno} ${datos.apellido_materno}`
+          });
+        }
+        this.isLoadingDni = false;
+      },
+      error: (err) => {
+        console.error('Error al consultar DNI:', err);
+        this.isLoadingDni = false;
+      }
+    });
   }
 
   onSubmit(): void {
@@ -56,8 +90,12 @@ export class AgregarUsuarioComponent implements OnInit {
     setTimeout(() => {
       const nuevoUsuario: User = {
         id: Date.now(), // ID temporal
-        name: this.usuarioForm.value.nombres + ' ' + this.usuarioForm.value.apellidos,
+        dni: this.usuarioForm.value.dni,
+        name: this.usuarioForm.value.nombre_usuario,
+        nombres: this.usuarioForm.value.nombres,
+        apellidos: this.usuarioForm.value.apellidos,
         email: this.usuarioForm.value.email,
+        password: this.usuarioForm.value.password,
         role: this.usuarioForm.value.rol,
         status: this.usuarioForm.value.estado
       };
@@ -85,6 +123,9 @@ export class AgregarUsuarioComponent implements OnInit {
   private resetForm(): void {
     this.submitted = false;
     this.usuarioForm.reset({
+      nombre_usuario: '',
+      password: '',
+      dni: '',
       nombres: '',
       apellidos: '',
       email: '',

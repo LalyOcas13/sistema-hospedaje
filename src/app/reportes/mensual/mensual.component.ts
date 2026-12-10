@@ -11,6 +11,19 @@ interface VentaMensual {
   total: number;
   fecha: string;
   estado: 'pagado' | 'pendiente' | 'parcial';
+  tipo?: string;
+  tipoHabitacion?: string;
+}
+
+interface ReservaMensual {
+  id: number;
+  cliente: string;
+  habitacion: string;
+  fecha: string;
+  horaEntrada: string;
+  horaSalida: string;
+  estado: 'Pendiente' | 'Pagado' | 'Finalizada';
+  total: number;
 }
 
 interface ResumenMensual {
@@ -23,14 +36,19 @@ interface ResumenMensual {
   productosMasVendidos: { nombre: string; cantidad: number }[];
   ventasPorDia: { dia: number; total: number; cantidad: number }[];
   habitacionMasRentable: { habitacion: string; ingresos: number; ventas: number };
-  habitacionesEstadisticas: { 
-    habitacion: string; 
-    tipo: string; 
-    ingresos: number; 
-    ventas: number; 
-    ocupacion: number; 
+  habitacionesEstadisticas: {
+    habitacion: string;
+    tipo: string;
+    ingresos: number;
+    ventas: number;
+    ocupacion: number;
     estado: 'disponible' | 'ocupada' | 'mantenimiento' | 'reservado';
   }[];
+  // Estructura para reservas (sin datos por ahora)
+  totalReservas: number;
+  reservasActivas: number;
+  reservasFinalizadas: number;
+  reservasPorCliente: { cliente: string; cantidad: number; totalGastado: number }[];
 }
 
 @Component({
@@ -48,6 +66,8 @@ export class MensualComponent implements OnInit {
   mesSeleccionado: number = new Date().getMonth();
   anioSeleccionado: number = new Date().getFullYear();
   vistaActual: 'resumen' | 'detalles' = 'resumen';
+  periodoFormateado: string = '';
+  hayDatos: boolean = true;
 
   // Datos de ejemplo - Base de datos simulada
   todasLasVentas: VentaMensual[] = [
@@ -189,10 +209,16 @@ export class MensualComponent implements OnInit {
       ingresos: 0,
       ventas: 0
     },
-    habitacionesEstadisticas: []
+    habitacionesEstadisticas: [],
+    // Estructura para reservas (sin datos por ahora)
+    totalReservas: 0,
+    reservasActivas: 0,
+    reservasFinalizadas: 0,
+    reservasPorCliente: []
   };
 
   ventasMensuales: VentaMensual[] = [];
+  reservasMensuales: ReservaMensual[] = [];
 
   meses = [
     'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -205,19 +231,50 @@ export class MensualComponent implements OnInit {
   ) { }
 
   ngOnInit(): void {
+    this.formatearPeriodo(this.mesSeleccionado, this.anioSeleccionado);
     this.cargarDatosPorPeriodo(this.mesSeleccionado, this.anioSeleccionado);
   }
 
+  formatearPeriodo(mes: number, anio: number): void {
+    this.periodoFormateado = `${this.meses[mes]} ${anio}`;
+  }
+
   cargarDatosPorPeriodo(mes: number, anio: number): void {
+    // Formatear el periodo
+    this.formatearPeriodo(mes, anio);
+
     // Obtener ventas del servicio (ventas reales) + datos simulados
-    const ventasReales = this.ventasService.obtenerVentasPorPeriodo(mes, anio);
+    const ventasRealesRaw = this.ventasService.obtenerVentasPorPeriodo(mes, anio);
     const ventasSimuladas = this.todasLasVentas.filter(venta => {
       const fechaVenta = new Date(venta.fecha);
       return fechaVenta.getMonth() === mes && fechaVenta.getFullYear() === anio;
     });
 
+    // Deduplicar ventas reales por id; si el mismo id existe en dos
+    // formatos (duplicado antiguo 'productos' vs 'habitacion'), preferir 'habitacion'
+    const porId = new Map<number, VentaMensual>();
+    ventasRealesRaw.forEach(v => {
+      const previa = porId.get(v.id);
+      if (!previa || (previa.tipo !== 'habitacion' && (v as any).tipo === 'habitacion')) {
+        porId.set(v.id, v);
+      }
+    });
+
+    const ventasReales = Array.from(porId.values()).map(v => ({
+      ...v,
+      tipoHabitacion: this.obtenerTipoHabitacion(v.habitacion)
+    }));
+
+    const simuladasConTipo = ventasSimuladas.map(v => ({
+      ...v,
+      tipoHabitacion: this.getTipoHabitacion(v.habitacion)
+    }));
+
     // Combinar ventas reales y simuladas
-    this.ventasMensuales = [...ventasReales, ...ventasSimuladas];
+    this.ventasMensuales = [...ventasReales, ...simuladasConTipo];
+
+    // Verificar si hay datos
+    this.hayDatos = this.ventasMensuales.length > 0;
 
     // Calcular resumen
     this.resumenMensual = {
@@ -230,12 +287,17 @@ export class MensualComponent implements OnInit {
       productosMasVendidos: this.calcularProductosMasVendidos(),
       ventasPorDia: this.calcularVentasPorDia(),
       habitacionMasRentable: this.calcularHabitacionMasRentable(),
-      habitacionesEstadisticas: this.calcularEstadisticasHabitaciones()
+      habitacionesEstadisticas: this.calcularEstadisticasHabitaciones(),
+      // Estructura para reservas (sin datos por ahora)
+      totalReservas: 0,
+      reservasActivas: 0,
+      reservasFinalizadas: 0,
+      reservasPorCliente: []
     };
 
-    if (this.ventasMensuales.length === 0) {
+    if (!this.hayDatos) {
       this.mensajeFlotanteService.mostrarInfo(
-        `No hay ventas registradas para ${this.meses[mes]} ${anio}`,
+        `No hay ventas registradas para ${this.periodoFormateado}`,
         'Sin Datos'
       );
     }
@@ -253,9 +315,17 @@ export class MensualComponent implements OnInit {
     const productosMap: { [key: string]: number } = {};
 
     this.ventasMensuales.forEach(venta => {
-      venta.productos.forEach(producto => {
-        productosMap[producto] = (productosMap[producto] || 0) + 1;
-      });
+      const items = (venta as any).items;
+      if (Array.isArray(items) && items.length > 0) {
+        items.forEach((item: any) => {
+          const nombre = item.nombre || 'Producto';
+          productosMap[nombre] = (productosMap[nombre] || 0) + (Number(item.cantidad) || 1);
+        });
+      } else {
+        (venta.productos || []).forEach(producto => {
+          productosMap[producto] = (productosMap[producto] || 0) + 1;
+        });
+      }
     });
 
     return Object.entries(productosMap)
@@ -334,6 +404,49 @@ export class MensualComponent implements OnInit {
     if (habitacion.includes('Doble')) return 'Doble';
     if (habitacion.includes('Individual')) return 'Individual';
     return 'Simple';
+  }
+
+  // Resolver el tipo de habitación a partir del número guardado en la venta real
+  private obtenerTipoHabitacion(numeroHabitacion: string): string {
+    if (!numeroHabitacion) return '';
+    try {
+      const habitaciones = JSON.parse(localStorage.getItem('hoteleria_habitaciones') || '[]');
+      const hab = habitaciones.find((h: any) => String(h.numero) === String(numeroHabitacion));
+      return hab ? (hab.tipo_habitacion || hab.tipo || '') : '';
+    } catch {
+      return '';
+    }
+  }
+
+  // Texto a mostrar en la columna Productos
+  textoProductos(venta: VentaMensual): string {
+    // Las ventas de habitación son un cargo de hospedaje, no compra de productos
+    if (venta.tipo === 'habitacion' || !venta.productos || venta.productos.length === 0) {
+      return '0 productos';
+    }
+
+    // Si la venta tiene items con cantidades reales, mostrarlas
+    const items = (venta as any).items;
+    if (Array.isArray(items) && items.length > 0) {
+      const resumen: { [nombre: string]: number } = {};
+      items.forEach((item: any) => {
+        const nombre = item.nombre || 'Producto';
+        resumen[nombre] = (resumen[nombre] || 0) + (Number(item.cantidad) || 1);
+      });
+      return Object.entries(resumen)
+        .map(([nombre, cantidad]) => `${nombre} x${cantidad}`)
+        .join(', ');
+    }
+
+    // Fallback: contar repeticiones en la lista de nombres
+    const conteo: { [nombre: string]: number } = {};
+    venta.productos.forEach(nombre => {
+      const key = typeof nombre === 'string' ? nombre : ((nombre as any).nombre || 'Producto');
+      conteo[key] = (conteo[key] || 0) + 1;
+    });
+    return Object.entries(conteo)
+      .map(([nombre, cantidad]) => cantidad > 1 ? `${nombre} x${cantidad}` : nombre)
+      .join(', ');
   }
 
   cambiarVista(vista: 'resumen' | 'detalles'): void {
@@ -468,12 +581,13 @@ export class MensualComponent implements OnInit {
     const ventasData = [
       ['DETALLE DE VENTAS'],
       [''],
-      ['ID', 'Cliente', 'Habitación', 'Productos', 'Total (S/.)', 'Estado', 'Fecha'],
+      ['ID', 'Cliente', 'Habitación', 'Tipo', 'Productos', 'Total (S/.)', 'Estado', 'Fecha'],
       ...this.ventasMensuales.map(v => [
         v.id,
         v.cliente,
         v.habitacion,
-        v.productos.join(' | '),
+        v.tipoHabitacion || '-',
+        this.textoProductos(v),
         v.total,
         v.estado,
         v.fecha
@@ -492,6 +606,7 @@ export class MensualComponent implements OnInit {
     wsVentas['E3'].s = { font: { bold: true }, fill: { fgColor: { rgb: '4472C4' } } };
     wsVentas['F3'].s = { font: { bold: true }, fill: { fgColor: { rgb: '4472C4' } } };
     wsVentas['G3'].s = { font: { bold: true }, fill: { fgColor: { rgb: '4472C4' } } };
+    wsVentas['H3'].s = { font: { bold: true }, fill: { fgColor: { rgb: '4472C4' } } };
 
     XLSX.utils.book_append_sheet(wb, wsVentas, 'Ventas');
 
@@ -530,13 +645,13 @@ export class MensualComponent implements OnInit {
 
     let ventasHTML = '';
     this.ventasMensuales.forEach(venta => {
-      const productosStr = venta.productos.join(', ');
       ventasHTML += `
         <tr>
           <td>${venta.id}</td>
           <td>${venta.cliente}</td>
           <td>${venta.habitacion}</td>
-          <td>${productosStr}</td>
+          <td>${venta.tipoHabitacion || '-'}</td>
+          <td>${this.textoProductos(venta)}</td>
           <td>S/. ${venta.total.toFixed(2)}</td>
           <td>${venta.estado}</td>
           <td>${venta.fecha}</td>
@@ -687,6 +802,7 @@ export class MensualComponent implements OnInit {
               <th>ID</th>
               <th>Cliente</th>
               <th>Habitación</th>
+              <th>Tipo</th>
               <th>Productos</th>
               <th>Total</th>
               <th>Estado</th>

@@ -43,9 +43,12 @@ export class UsuariosComponent implements OnInit {
       next: (usuarios: Usuario[]) => {
         this.users = usuarios.map((u: Usuario) => ({
           id: u.id,
-          name: u.nombre,
+          dni: u.dni,
+          name: u.nombre_usuario,
+          nombres: u.nombres,
+          apellidos: u.apellidos,
           email: u.email,
-          role: u.rol === 'admin' ? 'Administrador' : 'Empleado',
+          role: u.rol === 'admin' ? 'Administrador' : 'Recepcionista',
           status: 'Activo'
         }));
         this.filteredUsers = [...this.users];
@@ -76,9 +79,13 @@ export class UsuariosComponent implements OnInit {
   onUsuarioGuardado(nuevoUsuario: User): void {
     // Agregar el nuevo usuario a través del servicio
     const usuarioParaGuardar: Omit<Usuario, 'id'> = {
-      nombre: nuevoUsuario.name,
+      dni: nuevoUsuario.dni,
+      nombre_usuario: nuevoUsuario.name,
+      nombres: nuevoUsuario.nombres,
+      apellidos: nuevoUsuario.apellidos,
       email: nuevoUsuario.email,
-      rol: nuevoUsuario.role === 'Administrador' ? 'admin' : 'empleado'
+      password: nuevoUsuario.password || '123456',
+      rol: nuevoUsuario.role === 'Administrador' ? 'admin' : 'recepcionista'
     };
 
     this.usuariosService.crearUsuario(usuarioParaGuardar).subscribe({
@@ -142,14 +149,16 @@ export class UsuariosComponent implements OnInit {
 
   // Métodos para las acciones
   editUser(user: User): void {
-    console.log('Editar usuario:', user);
+    console.log('=== editUser llamado ===');
+    console.log('Usuario a editar:', JSON.stringify(user, null, 2));
     
     // Activar modo edición
     this.isEditMode = true;
-    this.usuarioEditando = user;
+    this.usuarioEditando = { ...user }; // Crear una copia para evitar referencias
     
     // Mostrar el modal de edición
     this.showEditModal = true;
+    console.log('usuarioEditando asignado:', JSON.stringify(this.usuarioEditando, null, 2));
   }
 
   async deleteUser(user: User): Promise<void> {
@@ -176,9 +185,13 @@ export class UsuariosComponent implements OnInit {
   actualizarUsuario(usuarioActualizado: User): void {
     if (this.usuarioEditando) {
       const usuarioParaActualizar: Partial<Usuario> = {
-        nombre: usuarioActualizado.name,
+        dni: usuarioActualizado.dni,
+        nombre_usuario: usuarioActualizado.name,
+        nombres: usuarioActualizado.nombres,
+        apellidos: usuarioActualizado.apellidos,
         email: usuarioActualizado.email,
-        rol: usuarioActualizado.role === 'Administrador' ? 'admin' : 'empleado'
+        password: usuarioActualizado.password,
+        rol: usuarioActualizado.role === 'Administrador' ? 'admin' : 'recepcionista'
       };
 
       this.usuariosService.actualizarUsuario(this.usuarioEditando.id, usuarioParaActualizar).subscribe({

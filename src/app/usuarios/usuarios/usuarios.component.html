@@ -44,7 +44,8 @@
       <thead>
         <tr>
           <th>N°</th>
-          <th>NOMBRE Y APELLIDO</th>
+          <th>NOMBRE DE USUARIO</th>
+          <th>NOMBRE Y APELLIDOS</th>
           <th>CORREO ELECTRÓNICO</th>
           <th>ROL</th>
           <th>ESTADO</th>
@@ -55,6 +56,7 @@
         <tr *ngFor="let user of paginatedUsers; let i = index">
           <td>{{ i + 1 }}</td>
           <td>{{ user.name }}</td>
+          <td>{{ user.nombres }} {{ user.apellidos }}</td>
           <td>{{ user.email }}</td>
           <td>
             <span class="role-badge" [class.admin]="user.role === 'Administrador'">
@@ -112,7 +114,7 @@
 
 <!-- Modal para editar usuario -->
 <app-editar-usuario 
-  *ngIf="showEditModal && usuarioEditando"
+  [hidden]="!showEditModal"
   [isVisible]="showEditModal" 
   [usuario]="usuarioEditando"
   (closeModalEvent)="hideEditModal()" 

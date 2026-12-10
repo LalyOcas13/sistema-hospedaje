@@ -1,0 +1,29 @@
+CORRECCION DE COMPRAS Y PAGOS - SISTEMA DE GESTION HOTELERA
+
+Archivos modificados:
+1. src/app/facturacion/vender.component.ts
+   - Al registrar una venta de productos, ahora se guarda el id_reserva.
+   - No permite registrar productos si no se encontró una reserva activa.
+   - Se elimina el guardado duplicado en localStorage; VentasService es el almacenamiento central.
+
+2. src/app/reportes/services/ventas.service.ts
+   - Las ventas admiten id_reserva y tipo.
+   - Se agrega actualizarEstadoPorReserva() para actualizar compras de una reserva específica.
+   - Se evita insertar dos veces una venta con el mismo ID.
+
+3. src/app/modules/habitaciones/detalle-reserva/detalle-reserva.component.ts
+   - El detalle muestra compras solo cuando coinciden por id_reserva.
+   - Al procesar el pago, marca como pagados los productos de esa reserva.
+   - Evita registrar dos veces el pago de habitación.
+   - No permite finalizar una reserva si el alojamiento o las compras siguen pendientes.
+
+IMPORTANTE SOBRE LOS REGISTROS ANTIGUOS:
+Las ventas antiguas que no tienen id_reserva ya no se mostrarán dentro del detalle de una reserva.
+No se borran del almacenamiento ni de los reportes. Se excluyen del detalle porque no es seguro
+atribuirlas a una reserva usando solo el nombre del cliente y el número de habitación.
+
+ANTES DE PROBAR:
+- Haz una copia de seguridad de tus datos del navegador (localStorage), si necesitas conservarlos.
+- Reemplaza tu proyecto por esta versión corregida o copia los tres archivos modificados.
+- Ejecuta npm install si aún no tienes las dependencias y luego npm start.
+- Prueba primero con una reserva de prueba y un producto agregado manualmente al carrito.

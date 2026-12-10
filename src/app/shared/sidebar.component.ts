@@ -22,22 +22,27 @@ logoPath = 'logo.png';
 
 // Datos del usuario
 userName = 'LALY VASQUEZ';
+userRole: 'admin' | 'recepcionista' = 'admin';
 
-// Menú de navegación
-menuItems = [
-  { label: 'Inicio', icon: 'bx bx-home', route: '/inicio' },
-  { label: 'Usuarios', icon: 'bx bx-group', route: '/usuarios' },
-  { label: 'Clientes', icon: 'bx bx-user', route: '/clientes' },
-  { label: 'Habitaciones', icon: 'bx bx-building', route: '/habitaciones' },
-  { label: 'Recepción', icon: 'bx bx-conversation', route: '/recepcion' },
-  { label: 'Reportes', icon: 'bx bx-bar-chart', route: '/reportes' }
+// Menú de navegación completo
+allMenuItems = [
+  { label: 'Inicio', icon: 'bx bx-home', route: '/inicio', allowedRoles: ['admin', 'recepcionista'] },
+  { label: 'Usuarios', icon: 'bx bx-group', route: '/usuarios', allowedRoles: ['admin'] },
+  { label: 'Clientes', icon: 'bx bx-user', route: '/clientes', allowedRoles: ['admin', 'recepcionista'] },
+  { label: 'Habitaciones', icon: 'bx bx-building', route: '/habitaciones', allowedRoles: ['admin', 'recepcionista'] },
+  { label: 'Recepción', icon: 'bx bx-conversation', route: '/recepcion', allowedRoles: ['admin', 'recepcionista'] },
+  { label: 'Reportes', icon: 'bx bx-bar-chart', route: '/reportes', allowedRoles: ['admin'] }
 ];
+
+// Menú filtrado según el rol
+menuItems: any[] = [];
 
 // Pisos del hotel
 floors = [
   { label: 'PRIMER PISO', active: true },
   { label: 'SEGUNDO PISO', active: false },
-  { label: 'TERCER PISO', active: false }
+  { label: 'TERCER PISO', active: false },
+  { label: 'CUARTO PISO', active: false }
 ];
 
 // Variables para el reloj
@@ -58,6 +63,7 @@ ngOnInit(): void {
   this.initClock();
   this.initCalendar();
   this.loadCurrentUser();
+  this.filterMenuByRole();
   
   // Verificar la ruta actual al inicializar
   this.showRightColumn = this.router.url.startsWith('/inicio');
@@ -152,9 +158,33 @@ loadCurrentUser(): void {
   const currentUser = this.authService.getCurrentUser();
   if (currentUser && currentUser.name) {
     // Usar 'name' según la interfaz User
+    this.userRole = currentUser.role || 'admin';
+    // Siempre mostrar el nombre del usuario, sin importar el rol
     this.userName = currentUser.name;
   } else {
     this.userName = 'Usuario';
+    this.userRole = 'admin';
+  }
+}
+
+// Filtra el menú según el rol del usuario
+filterMenuByRole(): void {
+  this.menuItems = this.allMenuItems.map(item => ({
+    ...item,
+    disabled: !item.allowedRoles.includes(this.userRole)
+  }));
+}
+
+// Verifica si un item del menú está deshabilitado
+isMenuItemDisabled(item: any): boolean {
+  return item.disabled;
+}
+
+// Maneja el clic en un item del menú
+onMenuItemClick(item: any, event: Event): void {
+  if (this.isMenuItemDisabled(item)) {
+    event.preventDefault();
+    event.stopPropagation();
   }
 }
 

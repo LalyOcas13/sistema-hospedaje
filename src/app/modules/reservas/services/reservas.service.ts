@@ -8,9 +8,11 @@ export interface Reserva {
   id_habitacion: number;
   id_cliente: number;
   fecha: string;
+  fecha_salida?: string;
   hora_entrada: string;
   hora_salida: string;
   tiempo: string;
+  tipo_registro?: 'hospedar' | 'reservar';
   descuento: number;
   total: number;
   total_descuento: number;
@@ -21,9 +23,11 @@ export interface CrearReservaRequest {
   id_habitacion: number;
   id_cliente: number;
   fecha: string;
+  fecha_salida?: string;
   hora_entrada: string;
   hora_salida: string;
   tiempo: string;
+  tipo_registro?: 'hospedar' | 'reservar';
   descuento?: number;
   total: number;
   total_descuento: number;
@@ -119,5 +123,83 @@ export class ReservasService {
 
   actualizarEstado(id: number, estado: 'Pendiente' | 'Pagado' | 'Finalizada'): Observable<Reserva> {
     return this.actualizarReserva(id, { estado });
+  }
+
+  verificarDisponibilidad(idHabitacion: number, fecha: string, horaEntrada: string, horaSalida: string): Observable<boolean> {
+    const reservas = this.localStorageService.getReservas();
+    const reservasHabitacion = reservas.filter((r: any) =>
+      r.id_habitacion === idHabitacion &&
+      r.estado !== 'Finalizada' && // Ignorar reservas finalizadas
+      r.fecha === fecha // Solo verificar mismo día
+    );
+
+    // Verificar si hay conflicto de horarios
+    const hayConflicto = reservasHabitacion.some((reserva: any) => {
+      const entradaReserva = this.convertirHoraAMinutos(reserva.hora_entrada);
+      const salidaReserva = this.convertirHoraAMinutos(reserva.hora_salida);
+      const entradaNueva = this.convertirHoraAMinutos(horaEntrada);
+      const salidaNueva = this.convertirHoraAMinutos(horaSalida);
+
+      // Hay conflicto si los rangos de tiempo se superponen
+      return (
+        (entradaNueva >= entradaReserva && entradaNueva < salidaReserva) ||
+        (salidaNueva > entradaReserva && salidaNueva <= salidaReserva) ||
+        (entradaNueva <= entradaReserva && salidaNueva >= salidaReserva)
+      );
+    });
+
+    return of(!hayConflicto).pipe(delay(200));
+  }
+
+  private convertirHoraAMinutos(hora: string): number {
+    const [horas, minutos] = hora.split(':').map(Number);
+    return horas * 60 + minutos;
+  }
+
+  cancelarReservasExpiradas(): Observable<{ reservasCanceladas: Reserva[], habitacionesLiberadas: number[] }> {
+    const reservas = this.localStorageService.getReservas();
+    const habitaciones = this.localStorageService.getHabitaciones();
+    const ahora = new Date();
+    const reservasCanceladas: Reserva[] = [];
+    const habitacionesLiberadas: number[] = [];
+
+    // Sin margen: liberar habitación inmediatamente después de la hora de salida
+    const margenMinutos = 0;
+
+    reservas.forEach((reserva: any) => {
+      // Solo procesar reservas que no estén finalizadas
+      if (reserva.estado === 'Finalizada' || reserva.estado === 'Cancelada') return;
+
+      // Verificar si la fecha y hora de salida + margen ya pasaron.
+      // Para 'reservar' (por días) se usa fecha_salida; si no existe,
+      // se usa la fecha de entrada como fallback (reservas antiguas).
+      const fechaSalidaStr = reserva.fecha_salida || reserva.fecha;
+      const horaSalidaStr = reserva.hora_salida || '23:59';
+      const fechaSalida = new Date(`${fechaSalidaStr}T${horaSalidaStr}`);
+      const fechaLimite = new Date(fechaSalida.getTime() + margenMinutos * 60000);
+
+      if (fechaLimite < ahora) {
+        // Finalizar reserva
+        reserva.estado = 'Finalizada';
+        reservasCanceladas.push(reserva);
+
+        // Liberar la habitación
+        const habitacionIndex = habitaciones.findIndex((h: any) => h.id_habitacion === reserva.id_habitacion);
+        if (habitacionIndex !== -1 && habitaciones[habitacionIndex].estado !== 'disponible' && habitaciones[habitacionIndex].estado !== 'Disponible') {
+          habitaciones[habitacionIndex].estado = 'Disponible';
+          habitacionesLiberadas.push(reserva.id_habitacion);
+        }
+      }
+    });
+
+    // Guardar cambios si hubo cancelaciones
+    if (reservasCanceladas.length > 0) {
+      this.localStorageService.setItem('hoteleria_reservas', reservas);
+      this.localStorageService.setItem('hoteleria_habitaciones', habitaciones);
+      console.log('🔄 Reservas expiradas procesadas:', reservasCanceladas.length);
+      console.log('🏨 Habitaciones liberadas:', habitacionesLiberadas);
+    }
+
+    return of({ reservasCanceladas, habitacionesLiberadas }).pipe(delay(200));
   }
 }

@@ -269,6 +269,7 @@
     flex-direction: column;
     padding: 0;
     margin: 0;
+    background-color: #e0e0e0; /* Color por defecto neutro */
 }
 
 .tarjeta-habitacion.cursor-pointer {
@@ -281,19 +282,39 @@
 }
 
 /* Colores exactos como la foto */
-.tarjeta-habitacion.ocupado {
+.tarjeta-habitacion.ocupada,
+.grid-habitaciones .tarjeta-habitacion.ocupada,
+.area-contenido .grid-habitaciones .tarjeta-habitacion.ocupada,
+.tarjeta-habitacion.Ocupado,
+.grid-habitaciones .tarjeta-habitacion.Ocupado,
+.area-contenido .grid-habitaciones .tarjeta-habitacion.Ocupado {
     background-color: #ff6b6b !important;
 }
 
-.tarjeta-habitacion.disponible {
+.tarjeta-habitacion.disponible,
+.grid-habitaciones .tarjeta-habitacion.disponible,
+.area-contenido .grid-habitaciones .tarjeta-habitacion.disponible,
+.tarjeta-habitacion.Disponible,
+.grid-habitaciones .tarjeta-habitacion.Disponible,
+.area-contenido .grid-habitaciones .tarjeta-habitacion.Disponible {
     background-color: #4ecd72!important;
 }
 
-.tarjeta-habitacion.reservada {
+.tarjeta-habitacion.reservada,
+.grid-habitaciones .tarjeta-habitacion.reservada,
+.area-contenido .grid-habitaciones .tarjeta-habitacion.reservada,
+.tarjeta-habitacion.Reservado,
+.grid-habitaciones .tarjeta-habitacion.Reservado,
+.area-contenido .grid-habitaciones .tarjeta-habitacion.Reservado {
     background-color: #45b7d1 !important;
 }
 
-.tarjeta-habitacion.mantenimiento {
+.tarjeta-habitacion.mantenimiento,
+.grid-habitaciones .tarjeta-habitacion.mantenimiento,
+.area-contenido .grid-habitaciones .tarjeta-habitacion.mantenimiento,
+.tarjeta-habitacion.Mantenimiento,
+.grid-habitaciones .tarjeta-habitacion.Mantenimiento,
+.area-contenido .grid-habitaciones .tarjeta-habitacion.Mantenimiento {
     background-color: #ffa500 !important;
 }
 
@@ -391,6 +412,7 @@
     height: 120px;
     overflow: hidden;
     position: relative;
+    background: transparent !important;
 }
 
 .imagen-habitacion img {
@@ -398,6 +420,8 @@
     height: 100%;
     object-fit: cover;
     transition: transform 0.3s ease;
+    background: transparent !important;
+    opacity: 0.7;
 }
 
 .tarjeta-habitacion:hover .imagen-habitacion img {
@@ -412,6 +436,7 @@
     justify-content: space-between;
     padding: 20px;
     position: relative;
+    background: transparent !important;
 }
 
 /* Número de habitación */
