@@ -43,12 +43,12 @@ export class UsuariosComponent implements OnInit {
       next: (usuarios: Usuario[]) => {
         this.users = usuarios.map((u: Usuario) => ({
           id: u.id,
-          dni: u.dni,
-          name: u.nombre_usuario,
-          nombres: u.nombres,
-          apellidos: u.apellidos,
+          dni: u.dni || '',
+          name: u.nombre_usuario || (u as any).name || '',
+          nombres: u.nombres || '',
+          apellidos: u.apellidos || '',
           email: u.email,
-          role: u.rol === 'admin' ? 'Administrador' : 'Recepcionista',
+          role: (u.rol === 'admin' || (u as any).role === 'Administrador') ? 'Administrador' : 'Recepcionista',
           status: 'Activo'
         }));
         this.filteredUsers = [...this.users];

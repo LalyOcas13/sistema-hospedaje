@@ -38,6 +38,21 @@ export class AuthService {
   private inicializarUsuariosPorDefecto(): void {
     const usuarios = JSON.parse(localStorage.getItem('hoteleria_usuarios') || '[]');
 
+    // Normalizar usuarios guardados con estructura antigua (campos 'name'/'role')
+    usuarios.forEach((u: any) => {
+      if (u.rol === undefined && u.role !== undefined) {
+        u.rol = u.role === 'Administrador' ? 'admin' : 'recepcionista';
+        delete u.role;
+      }
+      if (u.nombre_usuario === undefined && u.name !== undefined) {
+        u.nombre_usuario = u.name;
+        delete u.name;
+      }
+      if (!u.nombre_usuario && u.email) {
+        u.nombre_usuario = u.email.split('@')[0];
+      }
+    });
+
     // Verificar si existe admin
     const adminExiste = usuarios.some((u: any) => u.rol === 'admin');
     if (!adminExiste) {
