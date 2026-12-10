@@ -1,6 +1,9 @@
 [build]
   command = "ng build --configuration production"
-  publish = "dist/hoteleria"
+  publish = "dist/hoteleria/browser"
+
+[build.environment]
+  NODE_VERSION = "20"
 
 [[redirects]]
   from = "/*"
