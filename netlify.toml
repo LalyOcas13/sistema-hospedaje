@@ -5,6 +5,11 @@
 [build.environment]
   NODE_VERSION = "20"
 
+[build.processing]
+  # Serve files byte-for-byte: Netlify injects a promo comment into HTML
+  # responses, which breaks the service worker's integrity hash check.
+  skip_processing = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"
