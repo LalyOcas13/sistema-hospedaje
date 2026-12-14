@@ -988,6 +988,13 @@ export class DetalleReservaComponent implements OnInit, OnDestroy {
           this.reserva!.id_reserva,
           {
             fecha: this.reservaEditada.fecha,
+            fecha_salida: calcularFechaSalidaReserva({
+              fecha: this.reservaEditada.fecha,
+              hora_entrada: this.reservaEditada.hora_entrada,
+              hora_salida: this.reservaEditada.hora_salida,
+              tiempo: this.reservaEditada.tiempo,
+              tipo_registro: this.reserva!.tipo_registro
+            }),
             hora_entrada: this.reservaEditada.hora_entrada,
             hora_salida: this.reservaEditada.hora_salida,
             tiempo: this.reservaEditada.tiempo.toString(),
