@@ -29,8 +29,14 @@ export function calcularFechaSalidaReserva(reserva: {
   const [year, month, day] = reserva.fecha.split('-').map(Number);
   const salida = new Date(year, month - 1, day);
 
+  const tiempo = Number(reserva.tiempo);
+
   if (reserva.tipo_registro === 'reservar') {
-    salida.setDate(salida.getDate() + (Number(reserva.tiempo) || 1));
+    salida.setDate(salida.getDate() + (tiempo || 1));
+  } else if (reserva.hora_entrada && tiempo > 0) {
+    // hospedar: tiempo en minutos desde la hora de entrada
+    const [horas, minutos] = reserva.hora_entrada.split(':').map(Number);
+    salida.setHours(horas, minutos + tiempo);
   } else if (reserva.hora_entrada && reserva.hora_salida && reserva.hora_salida < reserva.hora_entrada) {
     salida.setDate(salida.getDate() + 1);
   }
