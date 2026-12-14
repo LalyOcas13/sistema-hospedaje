@@ -571,9 +571,6 @@ export class DetalleReservaComponent implements OnInit, OnDestroy {
 
     if (!confirmado) return;
 
-    // Cerrar reservas vigentes para que no queden "colgadas" en la habitación
-    this.reservasService.finalizarReservasDeHabitacion(this.idHabitacion).subscribe();
-
     this.habitacionesService
       .actualizarEstado(this.idHabitacion, 'Disponible')
       .subscribe({

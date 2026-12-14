@@ -191,17 +191,6 @@ export class ReservasService {
     return horas * 60 + minutos;
   }
 
-  finalizarReservasDeHabitacion(idHabitacion: number): Observable<void> {
-    const reservas = this.localStorageService.getReservas();
-    reservas.forEach((r: any) => {
-      if (Number(r.id_habitacion) === Number(idHabitacion) && (r.estado === 'Pagado' || r.estado === 'Pendiente')) {
-        r.estado = 'Finalizada';
-      }
-    });
-    this.localStorageService.setItem('hoteleria_reservas', reservas);
-    return of(void 0);
-  }
-
   cancelarReservasExpiradas(): Observable<{ reservasCanceladas: Reserva[], habitacionesLiberadas: number[] }> {
     const reservas = this.localStorageService.getReservas();
     const habitaciones = this.localStorageService.getHabitaciones();
