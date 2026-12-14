@@ -963,13 +963,11 @@ export class DetalleReservaComponent implements OnInit, OnDestroy {
           return;
         }
 
-        // Calcular nuevo total
-        const precioPorMinuto =
-          this.habitacion!.precio / 60;
-
+        // Calcular nuevo total (reservar: precio × días; hospedar: precio por minuto)
         const nuevoSubtotal =
-          precioPorMinuto *
-          Number(this.reservaEditada.tiempo);
+          this.reserva!.tipo_registro === 'reservar'
+            ? this.habitacion!.precio * Number(this.reservaEditada.tiempo)
+            : (this.habitacion!.precio / 60) * Number(this.reservaEditada.tiempo);
 
         const descuentoDecimal =
           this.reservaEditada.descuento / 100;

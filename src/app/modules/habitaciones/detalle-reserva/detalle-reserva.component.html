@@ -337,7 +337,7 @@
               <input type="time" [(ngModel)]="reservaEditada.hora_salida">
             </div>
             <div class="form-group">
-              <label>Tiempo (minutos):</label>
+              <label>Tiempo ({{ reserva?.tipo_registro === 'reservar' ? 'días' : 'minutos' }}):</label>
               <input type="number" [(ngModel)]="reservaEditada.tiempo" min="1">
             </div>
             <div class="form-group">
