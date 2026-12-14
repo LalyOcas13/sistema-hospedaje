@@ -4,7 +4,7 @@ import { Subscription } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HabitacionesService } from '../services/habitaciones.service';
 import { ClientesService, Cliente } from '../../../clientes/services/clientes.service';
-import { ReservasService, Reserva } from '../../reservas/services/reservas.service';
+import { ReservasService, Reserva, calcularFechaSalidaReserva } from '../../reservas/services/reservas.service';
 import { MensajeFlotanteService } from '../../../shared/mensaje-flotante/mensaje-flotante.service';
 import { ComprobanteService } from '../../../facturacion/services/comprobante.service';
 import { VentasService } from '../../../reportes/services/ventas.service';
@@ -147,13 +147,33 @@ export class DetalleReservaComponent implements OnInit, OnDestroy {
 
   private buscarReservaActiva(): void {
 
+    // Finalizar primero las reservas cuya fecha/hora de salida ya pasó
+    this.reservasService.cancelarReservasExpiradas().subscribe({
+      next: (resultado) => {
+        if (
+          this.habitacion &&
+          resultado.habitacionesLiberadas.includes(this.idHabitacion)
+        ) {
+          this.habitacion.estado = 'disponible';
+        }
+        this.cargarReservaActiva();
+      },
+      error: () => this.cargarReservaActiva()
+    });
+  }
+
+  private cargarReservaActiva(): void {
+
     this.reservasService.getReservas().subscribe({
       next: (reservas) => {
 
-        const reservaActiva = reservas.find(r =>
-          Number(r.id_habitacion) === Number(this.idHabitacion) &&
-          (r.estado === 'Pagado' || r.estado === 'Pendiente')
-        );
+        // Tomar la reserva vigente más reciente de la habitación
+        const reservaActiva = reservas
+          .filter(r =>
+            Number(r.id_habitacion) === Number(this.idHabitacion) &&
+            (r.estado === 'Pagado' || r.estado === 'Pendiente')
+          )
+          .sort((a, b) => Number(b.id_reserva) - Number(a.id_reserva))[0];
 
         console.log('Reserva activa encontrada:', reservaActiva);
 
@@ -265,13 +285,19 @@ export class DetalleReservaComponent implements OnInit, OnDestroy {
   formatearFecha(fecha: string): string {
     if (!fecha) return '';
 
-    const fechaObj = new Date(fecha);
+    // 'YYYY-MM-DD' se interpreta como fecha local (new Date(str) usa UTC y resta un día en Perú)
+    const [year, month, day] = fecha.split('T')[0].split('-').map(Number);
+    const fechaObj = new Date(year, month - 1, day);
 
     return fechaObj.toLocaleDateString('es-ES', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric'
     });
+  }
+
+  getFechaSalida(): string {
+    return this.reserva ? calcularFechaSalidaReserva(this.reserva) : '';
   }
 
   formatearHora(hora: string): string {
@@ -544,6 +570,9 @@ export class DetalleReservaComponent implements OnInit, OnDestroy {
       );
 
     if (!confirmado) return;
+
+    // Cerrar reservas vigentes para que no queden "colgadas" en la habitación
+    this.reservasService.finalizarReservasDeHabitacion(this.idHabitacion).subscribe();
 
     this.habitacionesService
       .actualizarEstado(this.idHabitacion, 'Disponible')

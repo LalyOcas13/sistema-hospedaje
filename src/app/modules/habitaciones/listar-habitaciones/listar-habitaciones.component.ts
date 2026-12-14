@@ -1,4 +1,4 @@
-import { Component, OnInit, AfterViewChecked, ViewEncapsulation } from '@angular/core';
+import { Component, OnInit, OnDestroy, AfterViewChecked, ViewEncapsulation } from '@angular/core';
 import { Router } from '@angular/router';
 import { HabitacionesService, Habitacion } from '../services/habitaciones.service';
 import { ReservasService } from '../../reservas/services/reservas.service';
@@ -25,7 +25,8 @@ interface HabitacionFrontend {
   styleUrl: './listar-habitaciones.component.css',
   encapsulation: ViewEncapsulation.None
 })
-export class ListarHabitacionesComponent implements OnInit, AfterViewChecked {
+export class ListarHabitacionesComponent implements OnInit, OnDestroy, AfterViewChecked {
+  private verificacionExpiradasTimer: any = null;
   habitaciones: HabitacionFrontend[] = [];
   habitacionesFiltradas: HabitacionFrontend[] = [];
   
@@ -64,11 +65,28 @@ export class ListarHabitacionesComponent implements OnInit, AfterViewChecked {
       });
 
       this.cargarHabitaciones();
+
+      // Revisar cada minuto si alguna estadía terminó para liberar la habitación sin recargar
+      this.verificacionExpiradasTimer = setInterval(() => {
+        this.reservasService.cancelarReservasExpiradas().subscribe({
+          next: (resultado) => {
+            if (resultado.habitacionesLiberadas.length > 0) {
+              this.cargarHabitaciones();
+            }
+          }
+        });
+      }, 60000);
     } catch (error) {
       this.error = 'Error al cargar las habitaciones';
       this.cargando = false;
       // Cargar datos de respaldo si hay error
       this.cargarHabitacionesSimuladas();
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (this.verificacionExpiradasTimer) {
+      clearInterval(this.verificacionExpiradasTimer);
     }
   }
 

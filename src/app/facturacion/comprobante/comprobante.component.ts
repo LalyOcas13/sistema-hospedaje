@@ -3,6 +3,7 @@ import { Router, NavigationEnd } from '@angular/router';
 import { MensajeFlotanteService } from '../../shared/mensaje-flotante/mensaje-flotante.service';
 import { ComprobanteService } from '../services/comprobante.service';
 import { VentasService } from '../../reportes/services/ventas.service';
+import { calcularFechaSalidaReserva } from '../../modules/reservas/services/reservas.service';
 
 interface Cliente {
   tipoDocumento: string;
@@ -117,10 +118,10 @@ export class ComprobanteComponent implements OnInit {
           ? (this.datosReserva.rucIngresado || this.datosReserva.cliente.nro_documento)
           : this.datosReserva.cliente.nro_documento;
 
-        // Calcular fecha de salida (fecha ingreso + 1 día)
-        const fechaIngreso = new Date(this.datosReserva.fecha);
-        const fechaSalida = new Date(fechaIngreso);
-        fechaSalida.setDate(fechaSalida.getDate() + 1);
+        const fechaSalida = calcularFechaSalidaReserva({
+          ...this.datosReserva.reserva,
+          fecha: this.datosReserva.reserva?.fecha || this.datosReserva.fecha
+        });
 
         this.clienteBoleta = {
           tipoDocumento: tipoDoc,
@@ -132,7 +133,7 @@ export class ComprobanteComponent implements OnInit {
           tipoHabitacion: this.datosReserva.habitacion.tipo,
           numeroHabitacion: this.datosReserva.habitacion.numero,
           fechaIngreso: this.datosReserva.fecha,
-          fechaSalida: fechaSalida.toISOString().split('T')[0],
+          fechaSalida: fechaSalida,
           estado: this.datosReserva.reserva.estado
         };
 

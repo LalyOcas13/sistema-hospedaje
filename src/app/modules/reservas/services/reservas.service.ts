@@ -3,6 +3,41 @@ import { Observable, of, throwError } from 'rxjs';
 import { delay } from 'rxjs/operators';
 import { LocalStorageService } from '../../../shared/services/local-storage.service';
 
+function formatearFechaLocal(fecha: Date): string {
+  const year = fecha.getFullYear();
+  const month = String(fecha.getMonth() + 1).padStart(2, '0');
+  const day = String(fecha.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Fecha de salida (YYYY-MM-DD) de una reserva:
+ * - 'reservar': fecha de ingreso + N días.
+ * - 'hospedar': mismo día, salvo que la hora de salida pase de medianoche.
+ */
+export function calcularFechaSalidaReserva(reserva: {
+  fecha: string;
+  fecha_salida?: string;
+  hora_entrada?: string;
+  hora_salida?: string;
+  tiempo?: string | number;
+  tipo_registro?: string;
+}): string {
+  if (!reserva?.fecha) return '';
+  if (reserva.fecha_salida) return reserva.fecha_salida;
+
+  const [year, month, day] = reserva.fecha.split('-').map(Number);
+  const salida = new Date(year, month - 1, day);
+
+  if (reserva.tipo_registro === 'reservar') {
+    salida.setDate(salida.getDate() + (Number(reserva.tiempo) || 1));
+  } else if (reserva.hora_entrada && reserva.hora_salida && reserva.hora_salida < reserva.hora_entrada) {
+    salida.setDate(salida.getDate() + 1);
+  }
+
+  return formatearFechaLocal(salida);
+}
+
 export interface Reserva {
   id_reserva: number;
   id_habitacion: number;
@@ -156,6 +191,17 @@ export class ReservasService {
     return horas * 60 + minutos;
   }
 
+  finalizarReservasDeHabitacion(idHabitacion: number): Observable<void> {
+    const reservas = this.localStorageService.getReservas();
+    reservas.forEach((r: any) => {
+      if (Number(r.id_habitacion) === Number(idHabitacion) && (r.estado === 'Pagado' || r.estado === 'Pendiente')) {
+        r.estado = 'Finalizada';
+      }
+    });
+    this.localStorageService.setItem('hoteleria_reservas', reservas);
+    return of(void 0);
+  }
+
   cancelarReservasExpiradas(): Observable<{ reservasCanceladas: Reserva[], habitacionesLiberadas: number[] }> {
     const reservas = this.localStorageService.getReservas();
     const habitaciones = this.localStorageService.getHabitaciones();
@@ -171,9 +217,7 @@ export class ReservasService {
       if (reserva.estado === 'Finalizada' || reserva.estado === 'Cancelada') return;
 
       // Verificar si la fecha y hora de salida + margen ya pasaron.
-      // Para 'reservar' (por días) se usa fecha_salida; si no existe,
-      // se usa la fecha de entrada como fallback (reservas antiguas).
-      const fechaSalidaStr = reserva.fecha_salida || reserva.fecha;
+      const fechaSalidaStr = calcularFechaSalidaReserva(reserva);
       const horaSalidaStr = reserva.hora_salida || '23:59';
       const fechaSalida = new Date(`${fechaSalidaStr}T${horaSalidaStr}`);
       const fechaLimite = new Date(fechaSalida.getTime() + margenMinutos * 60000);
@@ -183,9 +227,14 @@ export class ReservasService {
         reserva.estado = 'Finalizada';
         reservasCanceladas.push(reserva);
 
-        // Liberar la habitación
+        // Liberar la habitación solo si no tiene otra reserva vigente
+        const tieneOtraReservaVigente = reservas.some((r: any) =>
+          r !== reserva &&
+          Number(r.id_habitacion) === Number(reserva.id_habitacion) &&
+          (r.estado === 'Pagado' || r.estado === 'Pendiente')
+        );
         const habitacionIndex = habitaciones.findIndex((h: any) => h.id_habitacion === reserva.id_habitacion);
-        if (habitacionIndex !== -1 && habitaciones[habitacionIndex].estado !== 'disponible' && habitaciones[habitacionIndex].estado !== 'Disponible') {
+        if (!tieneOtraReservaVigente && habitacionIndex !== -1 && habitaciones[habitacionIndex].estado !== 'disponible' && habitaciones[habitacionIndex].estado !== 'Disponible') {
           habitaciones[habitacionIndex].estado = 'Disponible';
           habitacionesLiberadas.push(reserva.id_habitacion);
         }
